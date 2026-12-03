@@ -81,6 +81,28 @@ final class DistributionProbe {
             Thread.sleep(100);
         }
         try(var client=ReliabilityProbe.connect()){
+            if(System.getProperty("jme.qa.materialUpdate")!=null){
+                var ide=org.netbeans.api.project.ui.OpenProjects.getDefault();
+                ide.open(new org.netbeans.api.project.Project[]{manager.getProject()},false);
+                ide.openProjects().get(15,TimeUnit.SECONDS);
+                var document=java.util.Map.<String,Object>of("project",manager.getAssetFolder().getPath(),"asset","Upgrade.j3m");
+                if(create){
+                    var args=new java.util.HashMap<>(document);
+                    args.put("definition","Common/MatDefs/Misc/Unshaded.j3md");
+                    Probe.call(client,"create_material",args);
+                    Probe.call(client,"set_material_scalar",java.util.Map.of("parameter","PointSize","value",7));
+                    Probe.call(client,"save_material",java.util.Map.of());
+                }else{
+                    Probe.call(client,"open_material",document);
+                    var source=Probe.call(client,"get_material_source",java.util.Map.of());
+                    check(source.get("text").toString().contains("PointSize : 7.0"),"r12 material preserved");
+                    Probe.call(client,"material_batch",java.util.Map.of("revision",source.get("revision"),"edits",
+                            java.util.List.of(java.util.Map.of("find","PointSize : 7.0","replace","PointSize : 9.0"))));
+                    Probe.call(client,"save_material",java.util.Map.of());
+                    log.println("PASS upgraded MCP and native Material Editor edit a saved r12 material");
+                }
+                Probe.call(client,"close_material",java.util.Map.of());
+            }
             if(create){
                 var tools=client.listTools().tools();
                 log.println("Starting catalogue "+tools.size()+" tools");
@@ -96,11 +118,18 @@ final class DistributionProbe {
 
     private static boolean install(String path,boolean update,PrintWriter log) throws Exception {
         var factory=UpdateUnitProviderFactory.getDefault();
-        var provider=factory.create("QA-"+(update?"update":"install"),new File(path));
+        String materialUpdate=System.getProperty("jme.qa.materialUpdate");
+        var archives=update && materialUpdate!=null ? new File[]{new File(materialUpdate),new File(path)} : new File[]{new File(path)};
+        var provider=factory.create("QA-"+(update?"update":"install"),archives);
         try{
             var unit=provider.getUpdateUnits(UpdateManager.TYPE.MODULE).stream().filter(u->MODULE.equals(u.getCodeName())).findFirst().orElseThrow();
             var element=unit.getAvailableUpdates().getFirst();
             var operation=update?OperationContainer.createForUpdate():OperationContainer.createForInstall();
+            if(archives.length==2){
+                var nativeModule=provider.getUpdateUnits(UpdateManager.TYPE.MODULE).stream()
+                        .filter(u->"com.jme3.gde.materials".equals(u.getCodeName())).findFirst().orElseThrow();
+                check(operation.add(nativeModule,nativeModule.getAvailableUpdates().getFirst())!=null,"Update native Material Editor");
+            }
             var info=operation.add(unit,element);
             check(info!=null && info.getBrokenDependencies().isEmpty(),"Installable "+element);
             var support=operation.getSupport();

@@ -6,6 +6,8 @@ import com.jme3.gde.core.assets.ProjectAssetManager;
 import com.jme3.gde.core.scene.SceneApplication;
 import com.jme3.gde.core.sceneexplorer.nodes.actions.*;
 import com.jme3.gde.core.undoredo.SceneUndoRedoManager;
+import com.jme3.gde.materials.JMEMaterialDataObject;
+import com.jme3.gde.materials.multiview.MaterialOpenSupport;
 import com.jme3.gde.scenecomposer.OpenSceneComposer;
 import com.jme3.scene.Node;
 import io.modelcontextprotocol.client.McpClient;
@@ -101,6 +103,21 @@ public final class Probe extends ModuleInstall {
                         report.println("PASS PUBLISHED OBSERVATORY");
                         return;
                     }
+                    if(Boolean.getBoolean("jme.qa.materialMapsOnly")){
+                        testMaterialMaps(client,root,manager,report);
+                        report.println("PASS MATERIAL MAPS");
+                        return;
+                    }
+                    if(Boolean.getBoolean("jme.qa.materialDocumentsOnly")){
+                        testMaterialDocuments(client,root,manager,report);
+                        report.println("PASS MATERIAL DOCUMENTS");
+                        return;
+                    }
+                    if(Boolean.getBoolean("jme.qa.materialOnly")){
+                        testMaterial(client,root,manager,report);
+                        report.println("PASS MATERIAL EDITOR");
+                        return;
+                    }
                     if(Boolean.getBoolean("jme.qa.observatory")) {
                         ObservatoryProbe.run(client,manager,root,profile,report);
                     }
@@ -131,13 +148,16 @@ public final class Probe extends ModuleInstall {
                     }
                     if (!Boolean.getBoolean("jme.qa.mediaOnly")) ProcessingProbe.run(client,app,manager,root,report);
                     if (!Boolean.getBoolean("jme.qa.processingOnly") && !Boolean.getBoolean("jme.qa.sceneComposerOnly")) {
+                        testMaterial(client, root, manager, report);
                         testTerrain(client, app, root, manager, report);
                     }
                     if(!Boolean.getBoolean("jme.qa.processingOnly") && !Boolean.getBoolean("jme.qa.mediaOnly")){
                         ReliabilityProbe.run(client,app,manager,root,report);
                         var expected=new java.util.TreeSet<String>();
                         client.listTools().tools().forEach(t->expected.add(t.name()));
-                        if(Boolean.getBoolean("jme.qa.sceneComposerOnly")) expected.remove("get_active_terrain");
+                        if(Boolean.getBoolean("jme.qa.sceneComposerOnly")) expected.removeAll(List.of("set_material_vector","set_material_texture","list_material_textures","list_material_documents","open_material","create_material","save_material","save_material_as","close_material","rename_material","change_material_definition","reset_material_parameter","get_active_material","set_material_color","set_material_scalar","get_active_terrain"));
+                        if(Boolean.getBoolean("jme.qa.sceneComposerOnly")) expected.removeAll(List.of("set_material_render_state","get_material_preview","set_material_preview","capture_material_preview"));
+                        if(Boolean.getBoolean("jme.qa.sceneComposerOnly")) expected.removeAll(MaterialWorkflowProbe.TOOLS);
                         var missing=new java.util.TreeSet<>(expected);missing.removeAll(successful);
                         report.println("Successful MCP tools ("+successful.size()+"): "+successful);
                         check(missing.isEmpty(),"Tools without a successful acceptance call "+missing);
@@ -166,6 +186,8 @@ public final class Probe extends ModuleInstall {
 
     private static void testScene(McpSyncClient client, SceneApplication app, BinaryModelDataObject scene,
             ProjectAssetManager manager, PrintWriter report) throws Exception {
+        check(Boolean.TRUE.equals(Probe.invoke(client,new CallToolRequest("get_active_material", Map.of())).isError()),
+                "Material inspection requires an active material editor");
         var id = call(client, "create_primitive", Map.of("name", "Regression box", "shape", "box")).get("id");
         call(client, "transform_object", Map.of("id", id, "translation", List.of(1, 2, 3)));
         var undo = Lookup.getDefault().lookup(SceneUndoRedoManager.class);
@@ -1084,6 +1106,424 @@ public final class Probe extends ModuleInstall {
             }
         }
         return green > samples/2;
+    }
+
+    private static void testMaterialDocuments(McpSyncClient c,Path root,ProjectAssetManager manager,PrintWriter log) throws Exception {
+        var ide=org.netbeans.api.project.ui.OpenProjects.getDefault();
+        ide.open(new org.netbeans.api.project.Project[]{manager.getProject()},false);
+        ide.openProjects().get(15,TimeUnit.SECONDS);
+        String project=manager.getAssetFolder().getPath(),first="Workshop.j3m",copy="Finish.j3m";
+        String unshaded="Common/MatDefs/Misc/Unshaded.j3md",lighting="Common/MatDefs/Light/Lighting.j3md";
+        check(call(c,"list_material_documents",Map.of()).get("projects").toString().contains(project),"Discover material project");
+        for(String invalid:List.of("../Escape.j3m","a\\b.j3m","file.txt"))
+            check(ConstructionProbe.rejected(c,"create_material",Map.of("project",project,"asset",invalid,"definition",unshaded)),"Reject "+invalid);
+        check(ConstructionProbe.rejected(c,"create_material",Map.of("project",project,"asset",first,"definition","Missing.j3md"))
+                && !Files.exists(root.resolve(first)),"Invalid definition leaves no file");
+        call(c,"create_material",Map.of("project",project,"asset",first,"definition",unshaded,"name","Metal original"));
+        var editor=edt(()->TopComponent.getRegistry().getActivated());
+        edt(()->{var toggle=findSaveToggle(editor);if(toggle.isSelected())toggle.doClick();return null;});
+        String original=Files.readString(root.resolve(first));
+        call(c,"rename_material",Map.of("name","Taller"));
+        call(c,"set_material_scalar",Map.of("parameter","PointSize","value",4));
+        call(c,"set_material_scalar",Map.of("parameter","FilterMode","value",2));
+        check(ConstructionProbe.rejected(c,"change_material_definition",Map.of("definition",lighting)),"Reject incompatible override");
+        check(ConstructionProbe.rejected(c,"close_material",Map.of()),"Protect draft");
+        call(c,"save_material_as",Map.of("asset",copy));
+        check(Files.readString(root.resolve(first)).equals(original) && Files.readString(root.resolve(copy)).contains("Taller"),"Copy draft without saving original");
+        check(((List<?>)call(c,"list_material_documents",Map.of()).get("opened")).size()>=2,"Two material tabs");
+        check(ConstructionProbe.rejected(c,"save_material_as",Map.of("asset",first)),"Prevent overwrite");
+        call(c,"open_material",Map.of("project",project,"asset",first));
+        check(edt(()->TopComponent.getRegistry().getActivated()==editor),"Reuse original material tab");
+        var changed=call(c,"change_material_definition",Map.of("definition",lighting,"onIncompatible","drop"));
+        check(((List<?>)changed.get("removed")).equals(List.of("PointSize")),"Report discarded parameters");
+        var info=call(c,"get_active_material",Map.of());
+        check(lighting.equals(info.get("definition")) && "Taller".equals(info.get("name")),"New definition and name");
+        var params=(Map<?,?>)info.get("parameters");
+        check(Boolean.TRUE.equals(((Map<?,?>)params.get("FilterMode")).get("explicit")),"Compatible override preserved");
+        edt(()->{editor.getUndoRedo().undo();return null;});
+        check(unshaded.equals(call(c,"get_active_material",Map.of()).get("definition")),"Undo whole migration");
+        edt(()->{editor.getUndoRedo().redo();return null;});
+        call(c,"set_material_scalar",Map.of("parameter","Shininess","value",1));
+        var same=(Map<?,?>)((Map<?,?>)call(c,"get_active_material",Map.of()).get("parameters")).get("Shininess");
+        check(Boolean.TRUE.equals(same.get("explicit")) && same.get("value").equals(same.get("default")),"Explicit assignment equal to default");
+        call(c,"set_material_scalar",Map.of("parameter","Shininess","value",27));
+        call(c,"reset_material_parameter",Map.of("parameter","Shininess"));
+        var entry=(Map<?,?>)((Map<?,?>)call(c,"get_active_material",Map.of()).get("parameters")).get("Shininess");
+        check(Boolean.FALSE.equals(entry.get("explicit")) && entry.get("value").equals(entry.get("default")),"Restored default");
+        call(c,"save_material",Map.of());
+        call(c,"rename_material",Map.of("name","Discard me"));
+        call(c,"close_material",Map.of("onModified","discard"));
+        call(c,"open_material",Map.of("project",project,"asset",first));
+        info=call(c,"get_active_material",Map.of());
+        check("Taller".equals(info.get("name")) && lighting.equals(info.get("definition")),"Reopened saved material after discard");
+        call(c,"close_material",Map.of());
+        call(c,"open_material",Map.of("project",project,"asset",copy));
+        check(unshaded.equals(call(c,"get_active_material",Map.of()).get("definition")),"Independent copy on disk");
+        var copyEditor=edt(()->TopComponent.getRegistry().getActivated());
+        edt(()->{var toggle=findSaveToggle(copyEditor);if(toggle.isSelected())toggle.doClick();return null;});
+        call(c,"rename_material",Map.of("name","Finish saved"));
+        call(c,"close_material",Map.of("onModified","save"));
+        check(Files.readString(root.resolve(copy)).contains("Finish saved"),"Save on close");
+        log.println("PASS material projects, two native tabs, draft copy, close policies, definition migration, default, undo/redo and reopen");
+    }
+
+    private static Map<?,?> materialParam(McpSyncClient client,String name) throws Exception {
+        return (Map<?,?>)((Map<?,?>)call(client,"get_active_material",Map.of()).get("parameters")).get(name);
+    }
+
+    private static JCheckBox textureFlip(Container parent,String parameter){
+        boolean row=false;
+        JCheckBox flip=null;
+        for(Component child:parent.getComponents()){
+            if(child instanceof javax.swing.JLabel label && parameter.equals(label.getText())) row=true;
+            if(child instanceof JCheckBox box && "flip".equalsIgnoreCase(box.getText())) flip=box;
+        }
+        if(row && flip!=null)return flip;
+        for(Component child:parent.getComponents())if(child instanceof Container nested){
+            var found=textureFlip(nested,parameter);
+            if(found!=null)return found;
+        }
+        return null;
+    }
+
+    private static void writeTestDds(Path file,boolean volume) throws Exception {
+        int slices=volume?2:6;
+        var bytes=java.nio.ByteBuffer.allocate(128+4*4*4*slices).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        bytes.putInt(0x20534444).putInt(124).putInt(0x100f | (volume?0x800000:0));
+        bytes.putInt(4).putInt(4).putInt(16).putInt(volume?slices:0).putInt(0);
+        bytes.position(76);
+        bytes.putInt(32).putInt(0x41).putInt(0).putInt(32);
+        bytes.putInt(0xff0000).putInt(0xff00).putInt(0xff).putInt(0xff000000);
+        bytes.putInt(0x1008).putInt(volume?0x200000:0xfe00);
+        bytes.position(128);
+        while(bytes.hasRemaining())bytes.putInt(0xff53806e);
+        Files.write(file,bytes.array());
+    }
+
+    private static void testMaterialMaps(McpSyncClient c,Path root,ProjectAssetManager manager,PrintWriter log) throws Exception {
+        var ide=org.netbeans.api.project.ui.OpenProjects.getDefault();
+        ide.open(new org.netbeans.api.project.Project[]{manager.getProject()},false);
+        ide.openProjects().get(15,TimeUnit.SECONDS);
+        String project=manager.getAssetFolder().getPath(), pbr="Common/MatDefs/Light/PBRLighting.j3md";
+        String base="Textures/Flip Repeat enamel.png",normal="Textures/Normal.png",orm="Textures/ORM.png";
+        Path images=Files.createDirectories(root.resolve("Textures"));
+        for(String asset:List.of(base,normal,orm)){
+            var img=new java.awt.image.BufferedImage(32,32,java.awt.image.BufferedImage.TYPE_INT_RGB);
+            for(int y=0;y<32;y++)for(int x=0;x<32;x++){
+                int level=(x/4+y/4)%2;
+                img.setRGB(x,y,asset.equals(base)?(level==0?0x285e64:0xcd8540):
+                        asset.equals(normal)?(level==0?0x8080ff:0x8980fe):(level==0?0xff6090:0xff9080));
+            }
+            javax.imageio.ImageIO.write(img,"png",root.resolve(asset).toFile());
+        }
+        Files.createDirectories(root.resolve("Materials"));
+        FileUtil.refreshFor(images.toFile(),root.toFile());
+        String doc="Materials/Enamel.j3m";
+        call(c,"create_material",Map.of("project",project,"asset",doc,"definition",pbr));
+        var editor=edt(()->TopComponent.getRegistry().getActivated());
+        edt(()->{var toggle=findSaveToggle(editor);if(toggle.isSelected())toggle.doClick();return null;});
+        check(((List<?>)call(c,"list_material_textures",Map.of()).get("textures")).containsAll(List.of(base,normal,orm)),"Project texture discovery");
+        call(c,"set_material_texture",Map.of("parameter","BaseColorMap","asset",base,"flipY",true,"repeat",true));
+        call(c,"set_material_texture",Map.of("parameter","NormalMap","asset",normal,"wrap",Map.of("S","Repeat","T","EdgeClamp"),
+                "minFilter","Trilinear","magFilter","Nearest"));
+        call(c,"set_material_texture",Map.of("parameter","MetallicRoughnessMap","asset",orm));
+        call(c,"set_material_scalar",Map.of("parameter","AoPackedInMRMap","value",true));
+        call(c,"set_material_vector",Map.of("parameter","HSVOffset","value",List.of(-.1,.2,.125)));
+        var buffer=editor.getLookup().lookup(Document.class);
+        String before=edt(()->buffer.getText(0,buffer.getLength()));
+        check(!Files.readString(root.resolve(doc)).equals(before),"PBR changes remain in the draft");
+        for(var bad:List.of(Map.of("parameter","NormalMap","asset","Textures/Missing.png"),
+                Map.of("parameter","NormalMap","asset","../Normal.png"),Map.of("parameter","Roughness","asset",orm),
+                Map.of("parameter","NormalMap","asset",normal,"wrap",Map.of("R","Repeat")),
+                Map.of("parameter","NormalMap","asset",normal,"magFilter","Invalid"))){
+            check(ConstructionProbe.rejected(c,"set_material_texture",new java.util.HashMap<>(bad)),"Reject map "+bad);
+        }
+        check(ConstructionProbe.rejected(c,"set_material_vector",Map.of("parameter","HSVOffset","value",List.of(1,2))),"Reject vector arity");
+        check(ConstructionProbe.rejected(c,"set_material_vector",Map.of("parameter","BaseColor","value",List.of(-1,2,3,4))),"Preserve Color type contract");
+        check(before.equals(edt(()->buffer.getText(0,buffer.getLength()))),"Invalid properties leave draft intact");
+        call(c,"reset_material_parameter",Map.of("parameter","NormalMap"));
+        check(!Boolean.TRUE.equals(materialParam(c,"NormalMap").get("explicit")),"Cleared texture");
+        edt(()->{editor.getUndoRedo().undo();return null;});
+        check(before.equals(edt(()->buffer.getText(0,buffer.getLength()))),"Undo restores sampler and reference");
+        edt(()->{editor.getUndoRedo().redo();editor.getUndoRedo().undo();return null;});
+        call(c,"save_material",Map.of());call(c,"close_material",Map.of());
+        call(c,"open_material",Map.of("project",project,"asset",doc));
+        var tex=(Map<?,?>)materialParam(c,"BaseColorMap").get("texture");
+        check(base.equals(tex.get("asset")) && Boolean.TRUE.equals(tex.get("flipY")) && ((Map<?,?>)tex.get("wrap")).get("S").equals("Repeat"),"Base color sampler after reopen");
+        tex=(Map<?,?>)materialParam(c,"NormalMap").get("texture");
+        check(normal.equals(tex.get("asset")) && tex.get("wrap").equals(Map.of("S","Repeat","T","EdgeClamp")) &&
+                "Trilinear".equals(tex.get("minFilter")) && "Nearest".equals(tex.get("magFilter")),"Normal sampler after reopen: "+tex);
+        check(orm.equals(((Map<?,?>)materialParam(c,"MetallicRoughnessMap").get("texture")).get("asset")),"Packed map after reopen");
+        var reopened=edt(()->TopComponent.getRegistry().getActivated());
+        await(()->edt(()->textureFlip(reopened,"NormalMap")!=null),"Native texture row");
+        edt(()->{textureFlip(reopened,"NormalMap").doClick();return null;});
+        var fromWidget=(Map<?,?>)materialParam(c,"NormalMap").get("texture");
+        check(Boolean.TRUE.equals(fromWidget.get("flipY")) && tex.get("wrap").equals(fromWidget.get("wrap"))
+                && "Nearest".equals(fromWidget.get("magFilter")) && normal.equals(fromWidget.get("asset")),"Native flip preserves sampler and key");
+        edt(()->{textureFlip(reopened,"NormalMap").doClick();return null;});
+        call(c,"save_material",Map.of());
+        check("-0.1 0.2 0.125".equals(materialParam(c,"HSVOffset").get("value")),"PBR vector after reopen");
+        call(c,"close_material",Map.of());
+        writeTestDds(images.resolve("Cube.dds"),false);
+        writeTestDds(images.resolve("Volume.dds"),true);
+        FileUtil.refreshFor(images.toFile());
+        String custom="Materials/Vectors.j3md";
+        try(var stream=manager.locateAsset(new com.jme3.asset.AssetKey<>(pbr)).openStream()){
+            String definition=new String(stream.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+            Files.writeString(root.resolve(custom),definition.replace("MaterialParameters {","MaterialParameters {\n Vector2 Offset\n Vector4 Coefficients\n Matrix4 Transform\n TextureCubeMap Cube\n Texture3D Volume\n TextureArray Layers\n"));
+        }
+        FileUtil.refreshFor(root.resolve(custom).toFile());
+        call(c,"create_material",Map.of("project",project,"asset","Materials/Vectors.j3m","definition",custom));
+        check(ConstructionProbe.rejected(c,"set_material_texture",Map.of("parameter","Cube","asset",base)),"Flat image is not a cube");
+        check(ConstructionProbe.rejected(c,"set_material_texture",Map.of("parameter","Volume","asset",base)),"Flat image is not a volume");
+        check(ConstructionProbe.rejected(c,"set_material_texture",Map.of("parameter","Layers","asset",base)),"Flat image is not a texture array");
+        call(c,"set_material_texture",Map.of("parameter","Cube","asset","Textures/Cube.dds","wrap",Map.of("R","EdgeClamp")));
+        call(c,"set_material_texture",Map.of("parameter","Volume","asset","Textures/Volume.dds","minFilter","BilinearNoMipMaps"));
+        call(c,"set_material_vector",Map.of("parameter","Offset","value",List.of(-1,2)));
+        call(c,"set_material_vector",Map.of("parameter","Coefficients","value",List.of(3,0,-1,.5)));
+        check(ConstructionProbe.rejected(c,"set_material_vector",Map.of("parameter","Transform","value",List.of(1,2,3,4))),"Unsupported J3M matrix literal");
+        call(c,"save_material",Map.of());call(c,"close_material",Map.of());
+        call(c,"open_material",Map.of("project",project,"asset","Materials/Vectors.j3m"));
+        check("-1.0 2.0".equals(materialParam(c,"Offset").get("value")) && "3.0 0.0 -1.0 0.5".equals(materialParam(c,"Coefficients").get("value")),"Vector2 and Vector4 persisted");
+        check("CubeMap".equals(((Map<?,?>)materialParam(c,"Cube").get("texture")).get("type")),"Native cube after reopen");
+        check("ThreeDimensional".equals(((Map<?,?>)materialParam(c,"Volume").get("texture")).get("type")),"Native volume after reopen");
+        call(c,"close_material",Map.of());
+        // Move only the disposable fixture, then inspect the native missing-resource fallback.
+        var missing=root.resolve(normal);
+        var parked=Files.move(missing,images.resolve("Normal.moved"));
+        try {
+            FileUtil.refreshFor(images.toFile());
+            manager.clearCache();
+            call(c,"open_material",Map.of("project",project,"asset",doc));
+            var unresolved=(Map<?,?>)materialParam(c,"NormalMap").get("texture");
+            check(normal.equals(unresolved.get("asset")) && Boolean.FALSE.equals(unresolved.get("projectFilePresent")),"Unresolved reference remains inspectable");
+            call(c,"close_material",Map.of());
+        } finally {Files.move(parked,missing);FileUtil.refreshFor(images.toFile());}
+        manager.clearCache();
+        call(c,"open_material",Map.of("project",project,"asset",doc));
+        check(Boolean.TRUE.equals(((Map<?,?>)materialParam(c,"NormalMap").get("texture")).get("projectFilePresent")),"Restored asset resolves");
+        call(c,"close_material",Map.of());
+        log.println("PASS PBR maps, DDS cube/volume, missing-resource recovery, filters, wrap, flip, reset/undo/redo, Vector2/3/4 and reopen");
+    }
+    private static void testMaterialScalars(McpSyncClient client, Path root, ProjectAssetManager manager, PrintWriter report) throws Exception {
+        for(boolean immediate : List.of(false,true)){
+            String definition=immediate?"Common/MatDefs/Light/Lighting.j3md":"Common/MatDefs/Misc/Unshaded.j3md";
+            String scalar=immediate?"Shininess":"PointSize", flag=immediate?"UseMaterialColors":"SeparateTexCoord";
+            Path path=root.resolve(immediate?"BrushedMetal.j3m":"Guide.j3m");
+            String source="Material Sample : "+definition+" {\n MaterialParameters {\n  "+scalar+" : 1.0 // retain this note\n }\n}\n";
+            Files.writeString(path,source);
+            FileUtil.refreshFor(path.toFile());
+            var data=(JMEMaterialDataObject)DataObject.find(FileUtil.toFileObject(path.toFile()));
+            data.getLookupContents().add(manager);
+            edt(()->{new MaterialOpenSupport(data.getPrimaryEntry()).open();return null;});
+            await(()->edt(()->TopComponent.getRegistry().getActivated().getLookup().lookup(JMEMaterialDataObject.class)==data),"Open "+definition);
+            var editor=edt(()->TopComponent.getRegistry().getActivated());
+            edt(()->{var toggle=findSaveToggle(editor);if(toggle.isSelected()!=immediate)toggle.doClick();return null;});
+            call(client,"set_material_scalar",Map.of("parameter",scalar,"value",2.5));
+            call(client,"set_material_scalar",Map.of("parameter",flag,"value",false));
+            call(client,"set_material_scalar",Map.of("parameter","FilterMode","value",2));
+            var buffer=editor.getLookup().lookup(Document.class);
+            String edited=edt(()->buffer.getText(0,buffer.getLength()));
+            check(edited.contains("2.5 // retain this note") && edited.contains(flag+" : false") && edited.contains("FilterMode : 2"),"Typed literals in native buffer");
+            check(Files.readString(path).equals(immediate?edited:source),"Scalar save mode");
+            for(var bad:List.of(Map.of("parameter","FilterMode","value",.5),Map.of("parameter","FilterMode","value",2147483648L),
+                    Map.of("parameter",flag,"value","false"),Map.of("parameter","Unknown","value",1),Map.of("parameter",scalar,"value",false))){
+                check(Boolean.TRUE.equals(invoke(client,new CallToolRequest("set_material_scalar",new java.util.HashMap<>(bad))).isError()),"Reject "+bad);
+            }
+            check(edited.equals(edt(()->buffer.getText(0,buffer.getLength()))),"Rejected writes preserve source");
+            edt(()->{editor.getUndoRedo().undo();return null;});
+            check(!edt(()->buffer.getText(0,buffer.getLength())).contains("FilterMode : 2"),"Native undo after rejected writes");
+            edt(()->{editor.getUndoRedo().redo();var save=data.getLookup().lookup(org.openide.cookies.SaveCookie.class);if(save!=null)save.save();return null;});
+            check(Files.readString(path).equals(edited),"Redo and save exact document");
+            edt(()->{editor.close();new MaterialOpenSupport(data.getPrimaryEntry()).open();return null;});
+            await(()->edt(()->TopComponent.getRegistry().getActivated().getLookup().lookup(JMEMaterialDataObject.class)==data),"Reopen "+definition);
+            var params=(Map<?,?>)call(client,"get_active_material",Map.of()).get("parameters");
+            check("2.5".equals(((Map<?,?>)params.get(scalar)).get("value")) && "2".equals(((Map<?,?>)params.get("FilterMode")).get("value"))
+                    && "false".equals(((Map<?,?>)params.get(flag)).get("value")),"Values after reopen");
+            edt(()->{TopComponent.getRegistry().getActivated().close();return null;});
+            report.println("PASS scalar types, validation, native history and reopen: "+definition+", immediate="+immediate);
+        }
+    }
+
+    private static void testMaterial(McpSyncClient client, Path root, ProjectAssetManager manager,
+            PrintWriter report) throws Exception {
+        testMaterialDocuments(client,root,manager,report);
+        testMaterialMaps(client,root,manager,report);
+        testMaterialScalars(client,root,manager,report);
+        var path = root.resolve("Paint.j3m");
+        String source = "Material Paint : Common/MatDefs/Misc/Unshaded.j3md {\n"
+                + " MaterialParameters {\n  Color : 1 0 0 1\n }\n}\n";
+        Files.writeString(path, source);
+        FileUtil.refreshFor(path.toFile());
+        var data = (JMEMaterialDataObject) DataObject.find(FileUtil.toFileObject(path.toFile()));
+        data.getLookupContents().add(manager);
+        edt(() -> { new MaterialOpenSupport(data.getPrimaryEntry()).open(); return null; });
+        await(() -> edt(() -> {
+            var active = TopComponent.getRegistry().getActivated();
+            return active != null && active.getLookup().lookup(JMEMaterialDataObject.class) == data;
+        }), "Material Editor did not activate fixture");
+        var saved = call(client, "get_active_material", Map.of());
+        check("Paint.j3m".equals(saved.get("asset")) && "Paint".equals(saved.get("name"))
+                && "Common/MatDefs/Misc/Unshaded.j3md".equals(saved.get("definition")), "Material identity");
+        var params = (Map<?, ?>) saved.get("parameters");
+        var red = (Map<?, ?>) params.get("Color");
+        check("Vector4".equals(red.get("type")) && "1.0 0.0 0.0 1.0".equals(red.get("value")), "Typed red color");
+        var editor = edt(() -> TopComponent.getRegistry().getActivated());
+        var toggle = edt(() -> findSaveToggle(editor));
+        check(toggle != null, "Missing save-immediately control");
+        for (boolean immediate : List.of(false, true)) {
+            edt(() -> {
+                if (toggle.isSelected() != immediate) toggle.doClick();
+                return null;
+            });
+            var baseline = Files.readString(path);
+            int r = immediate ? 1 : 0;
+            int g = 1 - r;
+            var args = Map.<String,Object>of("parameter", "Color", "rgba", List.of(r,g,0,1));
+            try {
+                check(Boolean.TRUE.equals(Probe.invoke(client,new CallToolRequest("set_material_color",
+                        Map.of("parameter","ColorMap","rgba",List.of(r,g,0,1)))).isError()), "Reject texture slot");
+                call(client, "set_material_color", args);
+                verifyColor(client, editor, g == 1);
+                check(immediate == !baseline.equals(Files.readString(path)), "Save-immediately behavior");
+                edt(() -> { editor.getUndoRedo().undo(); return null; });
+                verifyColor(client, editor, g == 0);
+                edt(() -> { editor.getUndoRedo().redo(); return null; });
+                verifyColor(client, editor, g == 1);
+            } finally {
+                edt(() -> {
+                    var cookie = data.getLookup().lookup(org.openide.cookies.SaveCookie.class);
+                    if (cookie != null) cookie.save();
+                    return null;
+                });
+            }
+            check(Files.readString(path).contains(r + ".0 " + g + ".0 0.0 1.0"), "Color persisted");
+        }
+        edt(() -> { editor.close(); new MaterialOpenSupport(data.getPrimaryEntry()).open(); return null; });
+        await(() -> edt(() -> {
+            var active = TopComponent.getRegistry().getActivated();
+            return active != null && active.getLookup().lookup(JMEMaterialDataObject.class) == data;
+        }), "Material did not reopen");
+        verifyColor(client, edt(() -> TopComponent.getRegistry().getActivated()), false);
+        report.println("PASS Material Editor color, rendered preview, Undo/Redo, both save modes and reopen");
+        testMaterialRender(client,root,manager,report);
+        MaterialWorkflowProbe.run(client,root,manager,report);
+    }
+
+    private static void testMaterialRender(McpSyncClient client, Path root, ProjectAssetManager manager, PrintWriter report) throws Exception {
+        var editor = edt(() -> TopComponent.getRegistry().getActivated());
+        var path = root.resolve("Paint.j3m");
+        var baseline = call(client,"get_active_material",Map.of()).get("renderState");
+        var states = Map.<String,Object>of("Wireframe",true,"ColorWrite",false,"DepthWrite",false,"DepthTest",false,
+                "FaceCull","Front","Blend","Alpha","PolyOffset",List.of(2.5,-1.5));
+        call(client,"set_material_render_state",states);
+        check(states.equals(call(client,"get_active_material",Map.of()).get("renderState")),"Seven parsed render states");
+        check(ConstructionProbe.rejected(client,"set_material_render_state",Map.of("Blend","Unknown","Wireframe",false)),"Reject invalid state batch");
+        edt(()->{editor.getUndoRedo().undo();return null;});
+        check(baseline.equals(call(client,"get_active_material",Map.of()).get("renderState")),"Undo all seven states together");
+        edt(()->{editor.getUndoRedo().redo();return null;});
+        call(client,"save_material",Map.of());
+        String saved = Files.readString(path);
+        for(String literal:List.of("Wireframe On","DepthWrite Off","DepthTest Off","ColorWrite Off","FaceCull Front","Blend Alpha","PolyOffset 2.5 -1.5"))
+            check(saved.contains(literal),"Saved "+literal);
+        call(client,"close_material",Map.of());
+        call(client,"open_material",Map.of("project",manager.getAssetFolder().getPath(),"asset","Paint.j3m"));
+        check(states.equals(call(client,"get_active_material",Map.of()).get("renderState")),"Reopened render states");
+        // Re-enable color and depth before comparing silhouettes.
+        call(client,"set_material_render_state",Map.of("ColorWrite",true,"Wireframe",false,"DepthWrite",true,
+                "DepthTest",true,"FaceCull","Back","Blend","Off","PolyOffset",List.of(0,0)));
+        call(client,"save_material",Map.of());
+        var silhouettes = new java.util.HashSet<Integer>();
+        for(String shape:List.of("Sphere","Box","Quad","Teapot")){
+            call(client,"set_material_preview",Map.of("shape",shape,"pbr",true,"animation",true));
+            var settings = call(client,"get_material_preview",Map.of());
+            check(settings.equals(Map.of("shape",shape,"pbr",true,"animation",true)),"Native preview controls "+shape);
+            var reply = invoke(client,new CallToolRequest("capture_material_preview",Map.of()));
+            check(!Boolean.TRUE.equals(reply.isError()),"Capture "+shape+" "+(Boolean.TRUE.equals(reply.isError())?reply.content():""));
+            var png = (io.modelcontextprotocol.spec.McpSchema.ImageContent)reply.content().getFirst();
+            var bytes = java.util.Base64.getDecoder().decode(png.data());
+            var image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+            check(image.getWidth()>64 && image.getHeight()>64,"Native thumbnail size");
+            int red = 0;
+            for(int y=0;y<image.getHeight();y++) for(int x=0;x<image.getWidth();x++){
+                int rgb=image.getRGB(x,y);
+                if(((rgb>>16)&255)>((rgb>>8)&255)+50) red++;
+            }
+            check(red>100 && silhouettes.add(red),"Distinct visible "+shape);
+            check(!Boolean.TRUE.equals(call(client,"get_active_material",Map.of()).get("modified")),"Preview controls keep document clean");
+        }
+        call(client,"set_material_preview",Map.of("animation",false,"pbr",false));
+        var broken=root.resolve("MissingShader.j3md");
+        Files.writeString(broken,"MaterialDef MissingShader {\n MaterialParameters {\n }\n Technique {\n VertexShader GLSL100: MissingShader.vert\n FragmentShader GLSL100: MissingShader.frag\n }\n}\n");
+        FileUtil.refreshFor(broken.toFile());
+        call(client,"change_material_definition",Map.of("definition","MissingShader.j3md","onIncompatible","drop"));
+        check(ConstructionProbe.rejected(client,"capture_material_preview",Map.of()),"Missing shader produces error instead of previous pixels");
+        var current = edt(()->TopComponent.getRegistry().getActivated());
+        edt(()->{current.getUndoRedo().undo();return null;});
+        check(!Boolean.TRUE.equals(invoke(client,new CallToolRequest("capture_material_preview",Map.of())).isError()),"Preview recovers after shader error");
+        String project = manager.getAssetFolder().getPath();
+        call(client,"create_material",Map.of("project",project,"asset","ProbeMetal.j3m","definition","Common/MatDefs/Light/PBRLighting.j3md"));
+        call(client,"set_material_scalar",Map.of("parameter","Metallic","value",1));
+        call(client,"set_material_scalar",Map.of("parameter","Roughness","value",0.25));
+        call(client,"set_material_preview",Map.of("pbr",false));
+        String plain = thumbnail(client);
+        call(client,"set_material_preview",Map.of("pbr",true));
+        check(!plain.equals(thumbnail(client)),"Environment changes PBR pixels");
+        call(client,"close_material",Map.of("onModified","discard"));
+
+        String vert = "attribute vec3 inPosition; uniform mat4 g_WorldViewProjectionMatrix; void main(){ gl_Position=g_WorldViewProjectionMatrix*vec4(inPosition,1.0); }";
+        String frag = "uniform float g_Time; void main(){ gl_FragColor=vec4(0.5+0.5*sin(5.0*g_Time),0.0,0.0,1.0); }";
+        Path vertex=root.resolve("MissingShader.vert"), fragment=root.resolve("MissingShader.frag");
+        Files.writeString(vertex,vert);
+        Files.writeString(fragment,"this is invalid GLSL");
+        Files.writeString(broken,Files.readString(broken).replace(" Technique {"," Technique {\n WorldParameters {\n WorldViewProjectionMatrix\n Time\n }"));
+        FileUtil.refreshFor(vertex.toFile(),fragment.toFile(),broken.toFile());
+        call(client,"create_material",Map.of("project",project,"asset","Pulse.j3m","definition","MissingShader.j3md"));
+        check(ConstructionProbe.rejected(client,"capture_material_preview",Map.of()),"Shader compilation failure");
+        Files.writeString(fragment,frag);
+        FileUtil.refreshFor(fragment.toFile());
+        call(client,"set_material_preview",Map.of("shape","Box","animation",true));
+        String firstFrame = thumbnail(client);
+        await(()->!firstFrame.equals(thumbnail(client)),"Animated shader did not change pixels");
+        call(client,"set_material_preview",Map.of("animation",false));
+        call(client,"close_material",Map.of());
+        report.println("PASS seven persisted render states, atomic undo, four distinct native thumbnails, PBR lighting, animated shader pixels, missing and invalid shader recovery");
+    }
+
+    private static String thumbnail(McpSyncClient client) {
+        var reply=invoke(client,new CallToolRequest("capture_material_preview",Map.of()));
+        check(!Boolean.TRUE.equals(reply.isError()),"Thumbnail: "+(Boolean.TRUE.equals(reply.isError())?reply.content():""));
+        return ((io.modelcontextprotocol.spec.McpSchema.ImageContent)reply.content().getFirst()).data();
+    }
+
+    private static void verifyColor(McpSyncClient client, TopComponent editor, boolean green) throws Exception {
+        var params = (Map<?,?>) call(client, "get_active_material", Map.of()).get("parameters");
+        var expected = green ? "0.0 1.0 0.0 1.0" : "1.0 0.0 0.0 1.0";
+        check(expected.equals(((Map<?,?>) params.get("Color")).get("value")), "Editor color " + expected);
+        await(() -> edt(() -> previewMatches(editor, green)), "Preview did not render " + expected);
+    }
+
+    private static boolean previewMatches(Container parent, boolean green) {
+        for (Component component : parent.getComponents()) {
+            if (component instanceof javax.swing.JLabel label && label.getIcon() instanceof javax.swing.ImageIcon icon
+                    && icon.getImage() instanceof java.awt.image.BufferedImage image && image.getWidth() > 64) {
+                int rgb = image.getRGB(image.getWidth()/2, image.getHeight()/2);
+                int r = (rgb >> 16) & 255, g = (rgb >> 8) & 255;
+                if (green ? g > r + 50 : r > g + 50) return true;
+            }
+            if (component instanceof Container child && previewMatches(child, green)) return true;
+        }
+        return false;
+    }
+    private static JCheckBox findSaveToggle(Container parent) {
+        for (Component component : parent.getComponents()) {
+            if (component instanceof JCheckBox box && "save immediately".equalsIgnoreCase(box.getText())) return box;
+            if (component instanceof Container child) {
+                var found = findSaveToggle(child);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static final java.util.Set<String> successful=new java.util.concurrent.ConcurrentSkipListSet<>();

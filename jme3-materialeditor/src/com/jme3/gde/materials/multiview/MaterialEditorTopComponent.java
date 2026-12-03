@@ -9,6 +9,7 @@ import com.jme3.gde.core.assets.AssetDataObject;
 import com.jme3.gde.core.assets.ProjectAssetManager;
 import com.jme3.gde.core.sceneexplorer.SceneExplorerTopComponent;
 import com.jme3.gde.materials.EditableMaterialFile;
+import com.jme3.gde.materials.MaterialDocumentEdit;
 import com.jme3.gde.materials.MaterialProperty;
 import com.jme3.gde.core.sceneexplorer.MaterialChangeListener;
 import com.jme3.gde.core.sceneexplorer.MaterialChangeProvider;
@@ -42,10 +43,17 @@ import org.openide.windows.TopComponent;
 import org.openide.windows.WindowManager;
 import org.netbeans.api.settings.ConvertAsProperties;
 import org.openide.cookies.SaveCookie;
+import org.openide.awt.UndoRedo;
+import javax.swing.undo.AbstractUndoableEdit;
+import javax.swing.undo.CannotUndoException;
+import javax.swing.undo.CannotRedoException;
 import org.openide.filesystems.FileUtil;
 import org.openide.loaders.DataObject;
 import org.openide.nodes.Node;
 import org.openide.util.HelpCtx;
+import org.openide.util.Lookup;
+import org.openide.util.lookup.Lookups;
+import org.openide.util.lookup.ProxyLookup;
 import org.openide.windows.CloneableTopComponent;
 
 /**
@@ -54,7 +62,7 @@ import org.openide.windows.CloneableTopComponent;
 @ConvertAsProperties(dtd = "-//com.jme3.gde.materials.multiview//MaterialEditor//EN",
 autostore = false)
 @SuppressWarnings({"unchecked", "rawtypes"})
-public final class MaterialEditorTopComponent extends CloneableTopComponent implements MaterialWidgetListener, MaterialChangeProvider {
+public final class MaterialEditorTopComponent extends CloneableTopComponent implements MaterialWidgetListener, MaterialChangeProvider, com.jme3.gde.materials.MaterialPreviewControls, com.jme3.gde.materials.MaterialEditingSession {
 
     private static MaterialEditorTopComponent instance;
     private static final String PREFERRED_ID = "MaterialEditorTopComponent";
@@ -65,7 +73,22 @@ public final class MaterialEditorTopComponent extends CloneableTopComponent impl
     private ProjectAssetManager manager;
     private final SaveCookie saveCookie = new SaveCookieImpl();
     private boolean saveImmediate = true;
+    private final UndoRedo.Manager history = new UndoRedo.Manager();
+    private boolean replacingSource;
+    private final String sessionId = java.util.UUID.randomUUID().toString();
+    private long revision;
+
+    @Override public String revision() { return sessionId + "/" + revision; }
+    @Override public boolean immediate() { return saveImmediate; }
+    @Override public String view() { return jTabbedPane1.getSelectedIndex() == 0 ? "design" : "source"; }
+
+    @Override public void configure(String view, Boolean immediate) {
+        if (immediate != null && immediate != saveImmediate) jCheckBox1.doClick(0);
+        if (view != null) jTabbedPane1.setSelectedIndex(view.equals("source") ? 1 : 0);
+    }
+    private String savedText;
     private boolean updateProperties = false;
+    private Lookup editorLookup;
     private final List<MaterialChangeListener> materialListeners = new ArrayList<>();
 
     public MaterialEditorTopComponent() {
@@ -80,6 +103,8 @@ public final class MaterialEditorTopComponent extends CloneableTopComponent impl
 
     private void initWindow() {
         initComponents();
+        editorLookup = new ProxyLookup(super.getLookup(), Lookups.fixed(jTextArea1.getDocument(),
+                (MaterialDocumentEdit) this::replaceMaterial, this));
         optionsPane.addComponentListener(new ComponentListener() {
             @Override
             public void componentResized(ComponentEvent e) {
@@ -112,13 +137,22 @@ public final class MaterialEditorTopComponent extends CloneableTopComponent impl
         setMatDefList(manager.getMatDefs(), materialFile.getMatDefName());
         try {
             jTextArea1.setText(dataObject.getPrimaryFile().asText());
+            savedText = jTextArea1.getText();
         } catch (IOException ex) {
             Exceptions.printStackTrace(ex);
         }
         jTextArea1.getDocument().addDocumentListener(new DocumentChangeListener());
+        ((javax.swing.text.AbstractDocument)jTextArea1.getDocument()).setDocumentFilter(new SourceFilter());
+        jTabbedPane1.addChangeListener(event -> {
+            if (jTabbedPane1.getSelectedIndex() == 0 && resolveSource(jTextArea1.getText()) != null) {
+                materialFile.read(jTextArea1.getText().lines().toList());
+                updateProperties();
+                refreshDocumentPreview();
+            }
+        });
 
         updateProperties();
-        materialPreviewWidget1.showMaterial(manager, materialFileName);
+        refreshDocumentPreview();
 
         relativeMaterialFileName = manager.getRelativeAssetPath(materialFileName);
         
@@ -141,12 +175,113 @@ public final class MaterialEditorTopComponent extends CloneableTopComponent impl
             private void updateName() {
                 if (materialFile != null) {
                     materialFile.setName(jTextField1.getText());
-                    String string = materialFile.getUpdatedContent();
+                    String string = materialFile.getUpdatedContent(jTextArea1.getText().lines().toList());
                     jTextArea1.setText(string);
                 }
             }
 
         });
+    }
+
+    @Override
+    public Lookup getLookup() {
+        return editorLookup == null ? super.getLookup() : editorLookup;
+    }
+
+    private void refreshDocumentPreview() {
+        materialPreviewWidget1.showDocument(manager, manager.getRelativeAssetPath(materialFileName), jTextArea1.getText());
+    }
+
+    public java.util.Map<String,Object> configurePreview(String model, Boolean pbr, Boolean animate) {
+        if (!materialPreviewWidget1.showsSource(jTextArea1.getText())) refreshDocumentPreview();
+        materialPreviewWidget1.configure(model, pbr);
+        if (animate != null && animate != animationCheckBox.isSelected()) animationCheckBox.doClick(0);
+        return java.util.Map.of("shape", materialPreviewWidget1.shape(), "pbr", materialPreviewWidget1.environment(),
+                "animation", animationCheckBox.isSelected());
+    }
+
+    public java.util.concurrent.CompletableFuture<java.awt.image.BufferedImage> previewFrame() {
+        if (!materialPreviewWidget1.showsSource(jTextArea1.getText())) refreshDocumentPreview();
+        return materialPreviewWidget1.frame();
+    }
+
+    @Override public UndoRedo getUndoRedo() {
+        return history;
+    }
+
+    private void replaceMaterial(String expected, String replacement, Material before, Material after) throws IOException {
+        if (!expected.equals(jTextArea1.getText())) throw new IOException("Material changed. Inspect it again.");
+        if (expected.equals(replacement)) return;
+        applySource(replacement, after);
+        recordEdit(expected, replacement, before, after);
+    }
+
+    private Material resolveSource(String text) {
+        try {
+            var bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            return manager.loadAssetFromStream(new MaterialKey(manager.getRelativeAssetPath(materialFileName)),
+                    new java.io.ByteArrayInputStream(bytes));
+        } catch (RuntimeException incompleteDraft) {
+            return null;
+        }
+    }
+
+    private class SourceFilter extends javax.swing.text.DocumentFilter {
+        @Override public void insertString(FilterBypass fb, int offset, String text, javax.swing.text.AttributeSet attrs)
+                throws javax.swing.text.BadLocationException { replace(fb, offset, 0, text, attrs); }
+        @Override public void remove(FilterBypass fb, int offset, int length) throws javax.swing.text.BadLocationException {
+            replace(fb, offset, length, "", null);
+        }
+        @Override public void replace(FilterBypass fb, int offset, int length, String text, javax.swing.text.AttributeSet attrs)
+                throws javax.swing.text.BadLocationException {
+            if (replacingSource) { fb.replace(offset,length,text,attrs); return; }
+            String before = jTextArea1.getText();
+            fb.replace(offset,length,text,attrs);
+            String after = jTextArea1.getText();
+            if (!before.equals(after)) recordEdit(before,after,null,null);
+        }
+    }
+
+    private void recordEdit(String expected, String replacement, Material before, Material after) {
+        history.addEdit(new AbstractUndoableEdit() {
+            @Override public String getPresentationName() { return "Material edit"; }
+            @Override public void undo() {
+                if (!canUndo()) throw new CannotUndoException();
+                try { applySource(expected, before); }
+                catch (IOException ex) { var failure = new CannotUndoException(); failure.initCause(ex); throw failure; }
+                super.undo();
+            }
+            @Override public void redo() {
+                if (!canRedo()) throw new CannotRedoException();
+                try { applySource(replacement, after); }
+                catch (IOException ex) { var failure = new CannotRedoException(); failure.initCause(ex); throw failure; }
+                super.redo();
+            }
+        });
+    }
+
+    private void persistSource(String text) throws IOException {
+        materialFile.setAsText(text);
+        manager.deleteFromCache(new MaterialKey(manager.getRelativeAssetPath(materialFileName)));
+        savedText = text;
+    }
+
+    private void applySource(String text, Material material) throws IOException {
+        if (saveImmediate) persistSource(text);
+        replacingSource = true;
+        try {
+            jTextArea1.setText(text);
+            if (material == null) material = resolveSource(text);
+            if (material != null) {
+                materialFile.read(text.lines().toList());
+                updateProperties();
+            }
+            dataObject.setModified(!text.equals(savedText));
+        } finally {
+            replacingSource = false;
+        }
+        refreshDocumentPreview();
+        if (material != null) for (MaterialChangeListener listener : materialListeners) listener.setMaterial(material);
     }
 
     /** This method is called from within the constructor to
@@ -384,13 +519,14 @@ public final class MaterialEditorTopComponent extends CloneableTopComponent impl
 
     private void jCheckBox1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jCheckBox1ActionPerformed
         saveImmediate = jCheckBox1.isSelected();
+        revision++;
     }//GEN-LAST:event_jCheckBox1ActionPerformed
 
     private void jComboBox1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jComboBox1ActionPerformed
         if (materialFile != null) {
             updateProperties = true;
             materialFile.setMatDefName((String) jComboBox1.getSelectedItem());
-            String string = materialFile.getUpdatedContent();
+            String string = materialFile.getUpdatedContent(jTextArea1.getText().lines().toList());
             jTextArea1.setText(string);
         }
     }//GEN-LAST:event_jComboBox1ActionPerformed
@@ -568,6 +704,8 @@ public final class MaterialEditorTopComponent extends CloneableTopComponent impl
         }
 
         private void checkSave() {
+            revision++;
+            if (replacingSource) return;
             if (saveImmediate) {
                 try {
                     saveCookie.save();
@@ -575,7 +713,7 @@ public final class MaterialEditorTopComponent extends CloneableTopComponent impl
                     Exceptions.printStackTrace(ex);
                 }
             } else {
-                dataObject.setModified(true);
+                dataObject.setModified(!jTextArea1.getText().equals(savedText));
             }
             if (updateProperties) {
                 updateProperties();
@@ -589,10 +727,10 @@ public final class MaterialEditorTopComponent extends CloneableTopComponent impl
         @Override
         public void save() throws IOException {
             String text = jTextArea1.getText();
-            materialFile.setAsText(text);
+            persistSource(text);
             dataObject.setModified(false);
             if( ! text.trim().equals("")){
-                materialPreviewWidget1.showMaterial(manager, materialFileName);
+                refreshDocumentPreview();
             }
         }
     }
@@ -619,6 +757,7 @@ public final class MaterialEditorTopComponent extends CloneableTopComponent impl
         for (Component component : texturePanel.getComponents()) {
             if (component instanceof MaterialPropertyWidget materialPropertyWidget) {
                 materialPropertyWidget.registerChangeListener(null);
+                materialPropertyWidget.cleanUp();
             }
         }
         optionsPanel.removeAll();
@@ -670,6 +809,12 @@ public final class MaterialEditorTopComponent extends CloneableTopComponent impl
         EditableMaterialFile prop = materialFile;
         materialFile = null;
         jTextField1.setText(prop.getName());
+        String definition = prop.getMatDefName();
+        if (definition != null && !definition.equals(jComboBox1.getSelectedItem())) {
+            if (((javax.swing.DefaultComboBoxModel<?>)jComboBox1.getModel()).getIndexOf(definition) < 0)
+                jComboBox1.addItem(definition);
+            jComboBox1.setSelectedItem(definition);
+        }
         materialFile = prop;
         updateStates();
     }
@@ -690,7 +835,7 @@ public final class MaterialEditorTopComponent extends CloneableTopComponent impl
 
     @Override
     public void propertyChanged(MaterialProperty property) {
-        String string = materialFile.getUpdatedContent();
+        String string = materialFile.getUpdatedContent(jTextArea1.getText().lines().toList());
         jTextArea1.setText(string);
         try {
             MaterialKey key = new MaterialKey(manager.getRelativeAssetPath(materialFileName));

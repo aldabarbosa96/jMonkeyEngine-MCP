@@ -4,7 +4,7 @@ Esta matriz corresponde al SDK `01ad0393`, el módulo `com.jme3.gde.mcp/1` versi
 
 | Prueba reproducible | Criterio |
 | --- | --- |
-| `run.ps1 -Packaged -Viewport panel` | Instala el contenido de los cinco NBM en un clúster aislado, abre el SDK y comprueba al menos una llamada exitosa a cada herramienta publicada, incluido Terrain Editor. Termina con `PASS ALL`. |
+| `run.ps1 -Packaged -Viewport panel` | Instala el contenido de los seis NBM en un clúster aislado, abre el SDK y comprueba al menos una llamada exitosa a cada herramienta publicada, incluidos Material y Terrain Editor. Termina con `PASS ALL`. |
 | `run.ps1 -Packaged -Viewport canvas -SceneComposerOnly` | Repite la aceptación del Scene Composer con LWJGL y exige una llamada exitosa a cada herramienta de su catálogo. Termina con `PASS SCENE COMPOSER`. |
 | `run.ps1 -Packaged -ReliabilityOnly -OccupiedPort` | Reserva el puerto, espera el diagnóstico del módulo, lo libera y prueba dos clientes concurrentes, reenvío, cambio de documento, cancelación, escala y persistencia. |
 | `run.ps1 -Packaged -ReliabilityOnly -ClientAcceptance` | Ejecuta el transporte HTTP con autorización correcta, credencial ausente o incorrecta y origen ajeno. Codex y Claude Code crean un nodo cada uno en una escena de prueba, guardan, cierran, reabren y leen la jerarquía. El SDK comprueba ambos nodos en el modelo de disco. Requiere clientes instalados y autenticados. |
@@ -40,6 +40,6 @@ Se repitió también la actualización desde el paquete conservado del hito 12, 
 
 ## Distribución
 
-`gradlew mcpDistribution` genera en `build/distributions` el ZIP con los cinco NBM, licencia y guías. El módulo de navegación es opcional. Para iniciar la migración del primer MVP se reconstruyó `3.10.0.0` con las cinco fuentes Java y los metadatos de módulo registrados en su entrega, junto con las dependencias de esa compilación. Se verifican las ocho herramientas del servidor de partida antes de crear la geometría. Es una reconstrucción de las fuentes históricas, no una copia binaria del NBM entregado originalmente.
+`gradlew mcpDistribution` genera en `build/distributions` el ZIP con los seis NBM, licencia y guías. El módulo de navegación es opcional. Para iniciar la migración del primer MVP se reconstruyó `3.10.0.0` con las cinco fuentes Java y los metadatos de módulo registrados en su entrega, junto con las dependencias de esa compilación. Se verifican las ocho herramientas del servidor de partida antes de crear la geometría. Es una reconstrucción de las fuentes históricas, no una copia binaria del NBM entregado originalmente.
 
 El inventario de permisos, módulos, operaciones y pruebas está en [SCENE_COMPOSER.md](SCENE_COMPOSER.md).

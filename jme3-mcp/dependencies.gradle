@@ -11,7 +11,7 @@ tasks.register('copyMcpLibraries', Sync) {
 }
 tasks.named('buildSdk') { dependsOn 'copyMcpLibraries' }
 
-def mcpModules = ['jme3-core-baselibs', 'jme3-core', 'jme3-scenecomposer', 'jme3-navmesh-gen', 'jme3-mcp']
+def mcpModules = ['jme3-core-baselibs', 'jme3-core', 'jme3-materialeditor', 'jme3-scenecomposer', 'jme3-navmesh-gen', 'jme3-mcp']
 
 tasks.register('mcpNbm') {
     group = 'distribution'
@@ -46,9 +46,9 @@ tasks.register('mcpNbm') {
 
 tasks.register('mcpDistribution', Zip) {
     group = 'distribution'
-    description = 'Packages the Scene Composer plugins and their installation and acceptance guides.'
+    description = 'Packages the six SDK plugins and their installation and acceptance guides.'
     dependsOn 'mcpNbm'
-    archiveFileName.set("jme3-mcp-${project.jmeVersion}-scene.zip")
+    archiveFileName.set("jme3-mcp-${project.jmeVersion}-r13.zip")
     destinationDirectory.set(layout.buildDirectory.dir('distributions'))
     duplicatesStrategy = DuplicatesStrategy.FAIL
     preserveFileTimestamps = false
@@ -56,6 +56,6 @@ tasks.register('mcpDistribution', Zip) {
     mcpModules.each { module ->
         from(fileTree("${module}/build") { include '*.nbm' }) { into 'plugins' }
     }
-    from('jme3-mcp') { include 'README.md', 'SCENE_COMPOSER.md', 'ACCEPTANCE.md' }
+    from('jme3-mcp') { include 'README.md', 'SCENE_COMPOSER.md', 'MATERIAL_EDITOR.md', 'ACCEPTANCE.md' }
     from('license-jme.txt')
 }

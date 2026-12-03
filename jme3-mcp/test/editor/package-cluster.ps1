@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 if(Test-Path -LiteralPath $Destination){throw 'Expected a new cluster directory'}
 New-Item -ItemType Directory -Path $Destination | Out-Null
 $base=(Resolve-Path "$Root/build/cluster").Path
-$packages=@('jme3-core-baselibs','jme3-core','jme3-scenecomposer','jme3-navmesh-gen','jme3-mcp')
+$packages=@('jme3-core-baselibs','jme3-core','jme3-materialeditor','jme3-scenecomposer','jme3-navmesh-gen','jme3-mcp')
 $owned=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 foreach($module in $packages){
     $files=@(Get-ChildItem "$Root/$module/build/*.nbm")

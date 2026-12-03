@@ -63,7 +63,13 @@ class TransportTest(unittest.TestCase):
                          "list_scene_processors", "process_scene", "list_scene_documents", "create_scene", "open_scene", "close_scene", "save_scene_as",
                          "get_scene_history", "undo_scene", "redo_scene", "set_scene_selection", "scene_batch",
                          "transform_objects", "pick_scene_object", "frame_object", "navigate_viewport",
-                         "get_viewer_display", "set_viewer_display", "get_active_terrain"} <= names)
+                         "list_material_documents","create_material","open_material","save_material","save_material_as","close_material",
+                         "rename_material","change_material_definition","reset_material_parameter",
+                         "list_material_textures","set_material_texture","set_material_vector",
+                         "set_material_render_state","get_material_preview","set_material_preview","capture_material_preview",
+                         "get_material_source","replace_material_source","material_batch","set_material_editor_options",
+                         "get_material_history","undo_material","redo_material","store_material_texture",
+                         "get_viewer_display", "set_viewer_display", "get_active_material", "set_material_color", "set_material_scalar", "get_active_terrain"} <= names)
 
 
 if __name__ == "__main__":
