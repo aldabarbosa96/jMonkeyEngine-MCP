@@ -20,8 +20,7 @@ import jme3tools.converters.ImageToAwt;
 final class TerrainProcessing {
     private static final List<String> ALPHAS=List.of("AlphaMap","AlphaMap_1","AlphaMap_2");
 
-    static Spatial create(String op,SceneRequest scene,Map<String,Object> opts,ProcessingAssets files) throws Exception {
-        var manager=scene.getManager();
+    static Spatial create(String op,com.jme3.gde.core.assets.ProjectAssetManager manager,Map<String,Object> opts,ProcessingAssets files) throws Exception {
         String name=(String)opts.getOrDefault("name",op.equals("sky")?"Sky":"Terrain");
         if(op.equals("sky")) {
             var scale=SceneTools.vector(opts.getOrDefault("normalScale",List.of(1,1,1)));
@@ -124,7 +123,32 @@ final class TerrainProcessing {
         }
     }
 
-    static TerrainQuad renamed(Spatial input,SceneRequest scene,Map<String,Object> opts,ProcessingAssets files) throws IOException {
+    // Image.clone() shares its data buffers. A rename must also preserve uncommitted brush pixels.
+    static void snapshotAlphas(TerrainQuad terrain,Map<String,Texture> snapshot) {
+        for(String param:ALPHAS) {
+            var binding=terrain.getMaterial().getTextureParam(param);
+            if(binding==null) continue;
+            var t=binding.getTextureValue().clone();
+            var img=t.getImage().clone();
+            var source=img.getData(0).duplicate().clear();
+            var buffer=com.jme3.util.BufferUtils.createByteBuffer(source.remaining());
+            buffer.put(source).flip();
+            img.setData(0,buffer);
+            t.setImage(img);
+            snapshot.put(param,t);
+        }
+    }
+
+    static void verifyAlphas(TerrainQuad terrain,Map<String,Texture> snapshot) {
+        for(var e:snapshot.entrySet()) {
+            var binding=terrain.getMaterial().getTextureParam(e.getKey());
+            if(binding==null || !binding.getTextureValue().getImage().getData(0).duplicate().clear()
+                    .equals(e.getValue().getImage().getData(0).duplicate().clear()))
+                throw new IllegalStateException("Blend map changed during rename");
+        }
+    }
+
+    static TerrainQuad renamed(Spatial input,Map<String,Object> opts,ProcessingAssets files,Map<String,Texture> snapshot) throws IOException {
         if(!(input instanceof TerrainQuad q)) throw new IllegalArgumentException("Select a terrain");
         String name=SceneTools.string(opts,"name");
         var original=q.getMaterial();
@@ -139,11 +163,14 @@ final class TerrainProcessing {
             String param=ALPHAS.get(i);
             var binding=mat.getTextureParam(param);
             if(binding==null) continue;
-            var t=binding.getTextureValue().clone();
+            var t=(snapshot==null ? binding.getTextureValue() : snapshot.get(param)).clone();
             if(!(t.getKey() instanceof TextureKey key)) throw new IllegalArgumentException("Alpha map has no asset reference");
             String dest=prefix+"-alphablend"+i+".png";
-            var bytes=files.read(key.getName());
-            if(!key.getName().toLowerCase(Locale.ROOT).endsWith(".png")) bytes=png(ImageToAwt.convert(t.getImage(),false,true,0));
+            String source=key.getName();
+            byte[] bytes;
+            if(snapshot!=null) bytes=png(com.jme3.gde.terraineditor.api.TerrainPaint.imageForSave(t));
+            else if(source.toLowerCase(Locale.ROOT).endsWith(".png")) bytes=files.read(source.startsWith("/") ? source.substring(1) : source);
+            else bytes=png(ImageToAwt.convert(t.getImage(),false,true,0));
             files.add(dest,bytes);
             var next=new TextureKey(dest,key.isFlipY()); next.setGenerateMips(key.isGenerateMips());
             next.setAnisotropy(key.getAnisotropy()); next.setTextureTypeHint(key.getTextureTypeHint());

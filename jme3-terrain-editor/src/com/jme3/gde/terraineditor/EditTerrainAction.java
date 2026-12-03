@@ -67,9 +67,7 @@ public final class EditTerrainAction implements ActionListener {
                     java.awt.EventQueue.invokeLater(new Runnable() {
 
                         public void run() {
-                            manager.clearCache();
-                            TerrainEditorTopComponent composer = TerrainEditorTopComponent.findInstance();
-                            composer.openScene(asset, context, manager);
+                            com.jme3.gde.terraineditor.api.TerrainEditorAccess.open(asset, context, manager);
                         }
                     });
                 }else {

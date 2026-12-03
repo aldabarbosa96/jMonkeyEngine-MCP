@@ -5,7 +5,8 @@ def libraries = [
         'com/jme3/font/BitmapText.java','com/jme3/font/Letters.java','com/jme3/font/LetterQuad.java',
         'com/jme3/audio/AudioNode.java','com/jme3/audio/openal/ALAudioRenderer.java','com/jme3/anim/Joint.java','com/jme3/anim/AnimComposer.java',
         'com/jme3/effect/shapes/EmitterMeshVertexShape.java','com/jme3/animation/EffectTrack.java','com/jme3/animation/AudioTrack.java']],
-    [base: "jme3-terrain-${jmeVersion}-${jmeVersionTag}", sources: ['com/jme3/terrain/geomipmap/TerrainPatch.java']],
+    [base: "jme3-terrain-${jmeVersion}-${jmeVersionTag}", sources: ['com/jme3/terrain/geomipmap/TerrainPatch.java'],
+        shaders: ['Common/MatDefs/Terrain/SPTerrainLighting.frag','Common/MatDefs/Terrain/TerrainLighting.frag']],
     [base: 'Minie-9.0.3', sources: ['com/jme3/bullet/objects/VehicleWheel.java','com/jme3/bullet/objects/PhysicsVehicle.java']]
 ]
 def patchDirectory = file('jme3-mcp/runtime-patches')
@@ -37,13 +38,26 @@ tasks.register('buildSceneRuntime') {
             }
             ant.javac(srcdir: src, destdir: classes, release: 17, encoding: 'UTF-8',
                     includeantruntime: false, classpath: originals.findAll { !isSourceOrJavadoc(it.name) }.join(File.pathSeparator))
+            // The upstream shaders omit the RGB swizzle for the last three normal slots.
+            def shaders = lib.shaders ?: []
+            shaders.each { path ->
+                def shader = zipTree(binary).matching { include path }.singleFile.getText('UTF-8')
+                (9..11).each { slot ->
+                    def sample = "n = texture2D(m_NormalMap_${slot}, texCoord * m_DiffuseMap_${slot}_scale)"
+                    if (!shader.contains(sample + ';')) throw new GradleException("Unexpected ${path} normal slot ${slot}")
+                    shader = shader.replace(sample + ';', sample + '.xyz;')
+                }
+                def output = new File(classes, path)
+                output.parentFile.mkdirs()
+                output.setText(shader,'UTF-8')
+            }
             def jar = new File(jars.get().asFile, binary.name)
             jar.parentFile.mkdirs()
             ant.zip(destfile: jar, duplicate: 'fail') {
                 fileset(dir: classes)
-                zipfileset(src: binary, excludes: lib.sources.collectMany {
+                zipfileset(src: binary, excludes: (shaders + lib.sources.collectMany {
                     [it.replace('.java','.class'),it.replace('.java','$*.class')]
-                }.join(','))
+                }).join(','))
             }
         }
     }

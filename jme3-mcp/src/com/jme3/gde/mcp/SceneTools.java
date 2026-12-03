@@ -348,7 +348,7 @@ final class SceneTools implements ToolCatalog.Handler {
         return asset;
     }
 
-    private static void refresh(SceneRequest scene, Change change, boolean undo) {
+    static void refresh(SceneRequest scene, Change change, boolean undo) {
         scene.getDataObject().setModified(true);
         var root = scene.getJmeNode();
         for (Spatial parent : change.parents) {

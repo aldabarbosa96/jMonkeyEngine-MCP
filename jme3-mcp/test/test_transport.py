@@ -69,7 +69,7 @@ class TransportTest(unittest.TestCase):
                          "set_material_render_state","get_material_preview","set_material_preview","capture_material_preview",
                          "get_material_source","replace_material_source","material_batch","set_material_editor_options",
                          "get_material_history","undo_material","redo_material","store_material_texture",
-                         "get_viewer_display", "set_viewer_display", "get_active_material", "set_material_color", "set_material_scalar", "get_active_terrain"} <= names)
+                         "get_viewer_display", "set_viewer_display", "get_active_material", "set_material_color", "set_material_scalar", "get_active_terrain", "open_terrain", "sample_terrain_heights","sculpt_terrain","get_terrain_history","undo_terrain","redo_terrain","set_terrain_layer","select_terrain_layer","remove_terrain_layer","paint_terrain","set_terrain_surface","save_terrain","create_terrain","close_terrain","rename_terrain","set_terrain_lod","generate_terrain_entropy","add_terrain_sky"} <= names)
 
 
 if __name__ == "__main__":

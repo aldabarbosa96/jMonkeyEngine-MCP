@@ -1,6 +1,6 @@
 # jme3-mcp
 
-Servidor MCP integrado en jMonkeyEngine SDK. Un cliente conectado puede editar la escena abierta en Scene Composer, consultar materiales y editar sus colores y parámetros escalares en Material Editor y consultar el terreno abierto en Terrain Editor. El MCP abre y crea archivos `.j3o` de proyecto. Una raíz `Node` admite edición de jerarquía. En un `.j3o` con raíz `Geometry` se pueden editar las propiedades de la geometría persistente. Cada edición de escena aparece en el historial compartido del editor.
+Servidor MCP integrado en jMonkeyEngine SDK. Un cliente conectado puede editar la escena abierta en Scene Composer, consultar materiales y editar sus colores y parámetros escalares en Material Editor y abrir, inspeccionar, medir, esculpir y pintar terrenos en Terrain Editor. El MCP abre y crea archivos `.j3o` de proyecto. Una raíz `Node` admite edición de jerarquía. En un `.j3o` con raíz `Geometry` se pueden editar las propiedades de la geometría persistente. Cada edición de escena aparece en el historial compartido del editor.
 
 ## Compilar y ejecutar
 
@@ -29,9 +29,9 @@ En el primer arranque, el SDK pide una carpeta donde almacenar proyectos. Elige 
 
 ## Instalar el NBM en otro SDK compatible
 
-Para obtener un ZIP con los seis plugins y las guías, ejecuta `.\gradlew.bat mcpDistribution` desde la raíz y extrae el archivo de `build/distributions`. Los NBM del ZIP están en `plugins/`. La [matriz de aceptación](ACCEPTANCE.md) incluye las pruebas de instalación, clientes, escala y actualización.
+Para obtener un ZIP con los siete plugins y las guías, ejecuta `.\gradlew.bat mcpDistribution` desde la raíz y extrae el archivo de `build/distributions`. Los NBM del ZIP están en `plugins/`. Para actualizar desde r17 a r18, selecciona juntos `com-jme3-gde-core.nbm` y `com-jme3-gde-mcp.nbm` en el gestor de plugins y reinicia cuando lo solicite. La prueba de migración se describe en [Terrain Editor](TERRAIN_EDITOR.md). La [matriz de aceptación](ACCEPTANCE.md) incluye las pruebas de instalación, clientes, escala y actualización.
 
-Ejecuta `.\gradlew.bat mcpNbm` desde la raíz. En **Tools → Plugins → Downloaded → Add Plugins**, selecciona juntos `jme3-core-baselibs/build/com-jme3-gde-core-baselibs.nbm`, `jme3-core/build/com-jme3-gde-core.nbm`, `jme3-mcp/build/com-jme3-gde-mcp.nbm`, `jme3-materialeditor/build/com-jme3-gde-materials.nbm` y `jme3-scenecomposer/build/com-jme3-gde-scenecomposer.nbm`, y pulsa **Install**. Instala los módulos de la misma compilación para disponer de los controles del visor y del documento de material. Para generar mallas de navegación, instala también `jme3-navmesh-gen/build/com-jme3-gde-nmgen.nbm` de la misma compilación. Reinicia el SDK desde un entorno que contenga `JME_MCP_TOKEN`. La revisión probada usa módulos core y Scene Composer 3.10.0 y JDK 25.
+Ejecuta `.\gradlew.bat mcpNbm` desde la raíz. En **Tools → Plugins → Downloaded → Add Plugins**, selecciona juntos `jme3-core-baselibs/build/com-jme3-gde-core-baselibs.nbm`, `jme3-core/build/com-jme3-gde-core.nbm`, `jme3-mcp/build/com-jme3-gde-mcp.nbm`, `jme3-materialeditor/build/com-jme3-gde-materials.nbm`, `jme3-terrain-editor/build/com-jme3-gde-terraineditor.nbm` y `jme3-scenecomposer/build/com-jme3-gde-scenecomposer.nbm`, y pulsa **Install**. Instala los módulos de la misma compilación para disponer de los controles del visor y del documento de material. Para generar mallas de navegación, instala también `jme3-navmesh-gen/build/com-jme3-gde-nmgen.nbm` de la misma compilación. Reinicia el SDK desde un entorno que contenga `JME_MCP_TOKEN`. La revisión probada usa módulos core y Scene Composer 3.10.0 y JDK 25.
 
 ### Escenas con ruedas o BitmapText
 
@@ -92,7 +92,15 @@ Las herramientas de la versión r13 permiten editar el texto, aplicar lotes ató
 
 | Herramienta | Argumentos de ejemplo | Resultado |
 | --- | --- | --- |
-| `get_active_terrain` | `{}` | Asset, nombre, tamaño en muestras por lado, definición del material y capas con índice, textura difusa, mapa normal y escala. Abre el .j3o con **Edit Terrain**. Se consulta el primer terreno del árbol, como en el editor. Las capas corresponden a los slots DiffuseMap/NormalMap de TerrainLighting. |
+| `open_terrain` | `{"asset":"Scenes/Landscape.j3o"}` | Abre un terreno en el editor nativo. Acepta un proyecto explícito. |
+| `create_terrain`, `close_terrain` | `{"asset":"Scenes/Meseta.j3o","mode":"flat"}` (crear) | Crea y abre un documento con sus texturas. Admite colinas y mapas de alturas. El cierre permite guardar o descartar. |
+| `rename_terrain`, `set_terrain_lod`, `generate_terrain_entropy`, `add_terrain_sky` | `{"multiplier":3.5}` (LOD) | Gestiona el terreno activo, sus mapas, los niveles de detalle y el cielo con historial nativo. |
+| `set_terrain_layer`, `select_terrain_layer`, `remove_terrain_layer` | `{"layer":2,"diffuse":"Textures/rock.png","scale":8}` (configuración) | Gestiona las capas de TerrainLighting en el editor original. |
+| `paint_terrain`, `set_terrain_surface`, `save_terrain` | `{"layer":2,"mode":"erase","points":[[8,8]],"radius":4,"strength":0.5}` (borrado) | Pinta por canal, configura la superficie y guarda terreno y mapas. |
+| `sculpt_terrain` | `{"brush":"raise","points":[[8,8],[9,8]],"radius":5,"strength":0.5}` | Esculpe con los pinceles nativos y registra el trazo completo en el historial. |
+| `get_terrain_history`, `undo_terrain`, `redo_terrain` | `{}` | Consulta, deshace o rehace desde el historial del Terrain Editor. |
+| `sample_terrain_heights` | `{"points":[[0,0],[8,8]]}` | Lee alturas crudas en índices de la cuadrícula. |
+| `get_active_terrain` | `{}` | Asset, nombre, tamaño en muestras por lado, definición del material y capas con índice, textura difusa, mapa normal y escala. Incluye ubicación en la jerarquía, transformación y tamaño de parche. [Hitos del Terrain Editor](TERRAIN_EDITOR.md). Se consulta el primer terreno del árbol, como en el editor. Las capas corresponden a los slots DiffuseMap/NormalMap de TerrainLighting. |
 | `get_active_material` | `{}` | Ruta del asset, nombre, definición, indicador de cambios pendientes y parámetros con tipos jME y valores efectivos. Activa la pestaña del Material Editor antes de consultar. |
 | `set_material_color` | `{"parameter":"Color","rgba":[0,1,0,1]}` | Cambia un parámetro declarado como Color en el .j3md. Cada componente RGBA admite valores de 0 a 1. Actualiza la vista previa y permite deshacer y rehacer desde el editor. |
 | `set_material_scalar` | `{"parameter":"Shininess","value":32}` | Edita un `Float`, `Int` o `Boolean` declarado en el `.j3md` del material activo. Usa valores JSON numéricos o booleanos. Comparte vista previa, historial y modo de guardado con el editor. |

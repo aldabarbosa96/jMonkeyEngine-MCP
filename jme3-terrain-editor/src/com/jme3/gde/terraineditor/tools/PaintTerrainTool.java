@@ -74,7 +74,7 @@ public class PaintTerrainTool extends TerrainTool {
     }
     
     private void action(Vector3f point, int textureIndex, AbstractSceneExplorerNode rootNode, DataObject dataObject) {
-        if (radius == 0 || weight == 0)
+        if (radius == 0 || weight == 0 || textureIndex < 0)
             return;
         
         if (!painting)
@@ -87,6 +87,7 @@ public class PaintTerrainTool extends TerrainTool {
             action = new PaintTerrainToolAction(point, radius, -weight, textureIndex);
         action.doActionPerformed(rootNode, dataObject, false);
         actions.add(action);
+        controller.alphaLayerChanged(textureIndex);
         setModified(rootNode, dataObject);
     }
     
@@ -135,6 +136,7 @@ public class PaintTerrainTool extends TerrainTool {
                     if (terrain == null) 
                         terrain = a.getTerrain(rootNode.getLookup().lookup(Node.class));
                     a.doUndoTool(rootNode, terrain);
+                    controller.alphaLayerChanged(a.layerIndex());
                 }
                 setModified(rootNode, dataObject);
             }
@@ -144,6 +146,7 @@ public class PaintTerrainTool extends TerrainTool {
                 for (int i=0; i<actions.size(); i++) {
                     PaintTerrainToolAction a = actions.get(i);
                     a.applyTool(rootNode);
+                    controller.alphaLayerChanged(a.layerIndex());
                 }
                 setModified(rootNode, dataObject);
             }
@@ -154,7 +157,6 @@ public class PaintTerrainTool extends TerrainTool {
     }
     
     protected void setModified(final AbstractSceneExplorerNode rootNode, final DataObject dataObject) {
-        controller.alphaLayersChanged();
         if (dataObject.isModified())
             return;
         java.awt.EventQueue.invokeLater(new Runnable() {

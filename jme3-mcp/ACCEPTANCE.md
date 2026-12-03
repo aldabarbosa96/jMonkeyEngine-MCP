@@ -40,6 +40,6 @@ Se repitió también la actualización desde el paquete conservado del hito 12, 
 
 ## Distribución
 
-`gradlew mcpDistribution` genera en `build/distributions` el ZIP con los seis NBM, licencia y guías. El módulo de navegación es opcional. Para iniciar la migración del primer MVP se reconstruyó `3.10.0.0` con las cinco fuentes Java y los metadatos de módulo registrados en su entrega, junto con las dependencias de esa compilación. Se verifican las ocho herramientas del servidor de partida antes de crear la geometría. Es una reconstrucción de las fuentes históricas, no una copia binaria del NBM entregado originalmente.
+`gradlew mcpDistribution` genera en `build/distributions` el ZIP actual con los siete NBM, licencia y guías. El módulo de navegación es opcional. Para iniciar la migración del primer MVP se reconstruyó `3.10.0.0` con las cinco fuentes Java y los metadatos de módulo registrados en su entrega, junto con las dependencias de esa compilación. Se verifican las ocho herramientas del servidor de partida antes de crear la geometría. Es una reconstrucción de las fuentes históricas, no una copia binaria del NBM entregado originalmente.
 
-El inventario de permisos, módulos, operaciones y pruebas está en [SCENE_COMPOSER.md](SCENE_COMPOSER.md).
+El inventario de Scene Composer está en [SCENE_COMPOSER.md](SCENE_COMPOSER.md). Los comandos de aceptación, los controles nativos y el alcance de Terrain Editor se recogen en [TERRAIN_EDITOR.md](TERRAIN_EDITOR.md).
