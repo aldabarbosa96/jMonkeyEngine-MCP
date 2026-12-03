@@ -279,6 +279,24 @@ public final class SceneViewerTopComponent extends TopComponent {
         add(oGLPanel, java.awt.BorderLayout.CENTER);
     }// </editor-fold>//GEN-END:initComponents
 
+    private java.util.Map<String,javax.swing.JToggleButton> displayButtons() {
+        return java.util.Map.of("cameraLight",enableCamLight,"wireframe",enableWireframe,"normals",enableNormalView,
+                "stats",enableStats,"pbrSky",enablePBRSky,"filters",jToggleButton1);
+    }
+
+    /** Access the native Scene Viewer toolbar on the event dispatch thread. */
+    public java.util.Map<String,Boolean> displayOptions() {
+        var state=new java.util.LinkedHashMap<String,Boolean>();
+        displayButtons().forEach((key,button) -> state.put(key,button.isSelected()));
+        return state;
+    }
+
+    public void setDisplayOption(String key,boolean enabled) {
+        var button=displayButtons().get(key);
+        if (button==null) throw new IllegalArgumentException("Unknown viewer option");
+        if (button.isSelected()!=enabled) button.doClick(0);
+    }
+
     private void enableCamLightActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_enableCamLightActionPerformed
         app.enableCamLight(enableCamLight.isSelected());
     }//GEN-LAST:event_enableCamLightActionPerformed

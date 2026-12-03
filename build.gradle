@@ -112,7 +112,11 @@ tasks.register('checkPlatformConfig') {
     }
 }
 
+apply from: 'jme3-mcp/runtime-patches.gradle'
+
 tasks.register('copyBaseLibs') {
+    dependsOn 'buildSceneRuntime'
+    inputs.dir sceneRuntimeJars
     dependsOn configurations.corelibs
     doLast {
         description = "Copies the library files needed to run the SDK to " +
@@ -123,6 +127,8 @@ tasks.register('copyBaseLibs') {
         //println(project.configurations.corelibs.dependencies)
 
         project.configurations.corelibs.collect { file ->
+            def repaired = new File(sceneRuntimeJars.get().asFile, file.name)
+            if (repaired.isFile()) file = repaired
             // copy built jme3 jar files to jme3-core-baselibs
             if (file.name.startsWith("jme3") && !isSourceOrJavadoc(file.name)) {
                 copy {
@@ -312,8 +318,10 @@ createBaseXml.outputs.file "jme3-core-libraries/nbproject/project.xml"
 tasks.register('copyProjectBaseLibraries', Copy) {
     description = 'Copies JME base libraries (jars, sources, javadocs)'
 
-    from(configurations.corelibs)
-    from(configurations.optlibs)
+    dependsOn 'buildSceneRuntime'
+    from(configurations.corelibs) { exclude sceneRuntimeNames }
+    from(sceneRuntimeJars)
+    from(configurations.optlibs) { exclude sceneRuntimeNames }
 
     include { details ->
         def name = details.name
@@ -329,8 +337,10 @@ tasks.register('copyProjectBaseLibraries', Copy) {
 tasks.register('copyProjectLibraries', Copy) {
     description = 'Copies third-party project libraries'
 
-    from(configurations.corelibs)
-    from(configurations.optlibs)
+    dependsOn 'buildSceneRuntime'
+    from(configurations.corelibs) { exclude sceneRuntimeNames }
+    from(sceneRuntimeJars)
+    from(configurations.optlibs) { exclude sceneRuntimeNames }
 
     exclude { details ->
         def name = details.name
@@ -660,6 +670,8 @@ tasks.register('run') {
         ant.ant(dir: ".", antfile: "build.xml", target: "run")
     }
 }
+
+apply from: 'jme3-mcp/dependencies.gradle'
 
 tasks.register('cleanSdk') {
     doLast {

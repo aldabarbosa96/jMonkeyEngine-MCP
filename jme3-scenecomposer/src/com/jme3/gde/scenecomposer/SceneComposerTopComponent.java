@@ -930,10 +930,12 @@ private void jToggleSelectGeomActionPerformed(java.awt.event.ActionEvent evt) {/
 }//GEN-LAST:event_jToggleSelectGeomActionPerformed
 
     private void transformationTypeComboBoxActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_transformationTypeComboBoxActionPerformed
+        if (syncingViewportControls) return;
         toolController.setTransformationType(transformationTypeComboBox.getItemAt(transformationTypeComboBox.getSelectedIndex()));
     }//GEN-LAST:event_transformationTypeComboBoxActionPerformed
 
     private void fovSpinnerStateChanged(javax.swing.event.ChangeEvent evt) {//GEN-FIRST:event_fovSpinnerStateChanged
+        if (syncingViewportControls) return;
         // This is called, when the spinner of the near plane has been changed.
         int fov = (int) fovSpinner.getValue();
 
@@ -950,6 +952,7 @@ private void jToggleSelectGeomActionPerformed(java.awt.event.ActionEvent evt) {/
     }//GEN-LAST:event_fovSpinnerStateChanged
 
     private void fovSliderStateChanged(javax.swing.event.ChangeEvent evt) {//GEN-FIRST:event_fovSliderStateChanged
+        if (syncingViewportControls) return;
         int fov = (int) fovSlider.getValue();
 
         // Prevent an endless loop of state changes
@@ -959,6 +962,7 @@ private void jToggleSelectGeomActionPerformed(java.awt.event.ActionEvent evt) {/
     }//GEN-LAST:event_fovSliderStateChanged
 
     private void jSpinner2StateChanged(javax.swing.event.ChangeEvent evt) {//GEN-FIRST:event_jSpinner2StateChanged
+        if (syncingViewportControls) return;
         // Prevent an endless loop of state changes and don't change the slider when the spinner
         // has gone out of range, since this would lead to the slider's StateChanged overwriting the spinner again.
         // but we want the spinner to be a free-form field
@@ -973,6 +977,7 @@ private void jToggleSelectGeomActionPerformed(java.awt.event.ActionEvent evt) {/
     }//GEN-LAST:event_jSpinner2StateChanged
 
     private void jSpinner1StateChanged(javax.swing.event.ChangeEvent evt) {//GEN-FIRST:event_jSpinner1StateChanged
+        if (syncingViewportControls) return;
         // This is called, when the spinner of the near plane has been changed.
         float near = ((float)jSlider1.getValue() / 1000f);
         float spin = (Float)jSpinner1.getValue();
@@ -990,6 +995,7 @@ private void jToggleSelectGeomActionPerformed(java.awt.event.ActionEvent evt) {/
     }//GEN-LAST:event_jSpinner1StateChanged
 
     private void jSlider2StateChanged(javax.swing.event.ChangeEvent evt) {//GEN-FIRST:event_jSlider2StateChanged
+        if (syncingViewportControls) return;
         // This is called, when the slider of the far plane has been dragged.
         float far = jSlider2.getValue();
 
@@ -1000,6 +1006,7 @@ private void jToggleSelectGeomActionPerformed(java.awt.event.ActionEvent evt) {/
     }//GEN-LAST:event_jSlider2StateChanged
 
     private void jSlider1StateChanged(javax.swing.event.ChangeEvent evt) {//GEN-FIRST:event_jSlider1StateChanged
+        if (syncingViewportControls) return;
         // This is called, when the slider of the near plane has been dragged.
         float near = ((float)jSlider1.getValue() / 1000f);
 
@@ -1399,6 +1406,8 @@ private void jToggleSelectGeomActionPerformed(java.awt.event.ActionEvent evt) {/
             }
             toolController = new SceneComposerToolController(request.getToolNode(), request.getManager(), request.getJmeNode());
             toolController.setToolListener(this);
+            syncViewportControls("select", "local", true, true, toolController.isSnapToGrid(), toolController.isSnapToScene(),
+                    toolController.isSelectGeometries(), toolController.isSelectTerrain());
             camController = new ComposerCameraController(SceneApplication.getApplication().getCamera(), request.getJmeNode());
             toolController.setEditorController(editorController);
             camController.setToolController(toolController);
@@ -1495,6 +1504,47 @@ private void jToggleSelectGeomActionPerformed(java.awt.event.ActionEvent evt) {/
     public void displayInfo(String info) {
         Message msg = new NotifyDescriptor.Message(info);
         DialogDisplayer.getDefault().notifyLater(msg);
+    }
+
+    public ComposerCameraController getComposerCameraController() { return camController; }
+
+    private boolean syncingViewportControls;
+
+    /** Reflect already-applied render settings in the existing Swing toolbar, on the EDT. */
+    public void syncViewportControls(String tool, String space, boolean grid, boolean selection,
+            boolean snapGrid, boolean snapScene, boolean pickGeometry, boolean pickTerrain) {
+        syncingViewportControls = true;
+        try {
+            switch (tool) {
+                case "select" -> selectButton.setSelected(true);
+                case "move" -> moveButton.setSelected(true);
+                case "rotate" -> rotateButton.setSelected(true);
+                case "scale" -> scaleButton.setSelected(true);
+            }
+            transformationTypeComboBox.setSelectedItem(space.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + space.substring(1));
+            showGridToggleButton.setSelected(grid);
+            showSelectionToggleButton.setSelected(selection);
+            jToggleGrid.setSelected(snapGrid);
+            jToggleScene.setSelected(snapScene);
+            jToggleSelectGeom.setSelected(pickGeometry);
+            jToggleSelectTerrain.setSelected(pickTerrain);
+        } finally {
+            syncingViewportControls = false;
+        }
+    }
+
+    public void syncPerspectiveControls(int fov, float near, float far) {
+        syncingViewportControls = true;
+        try {
+            fovSpinner.setValue(fov);
+            fovSlider.setValue(fov);
+            jSpinner1.setValue(near);
+            jSlider1.setValue(Math.round(near * 1000));
+            jSpinner2.setValue(far);
+            jSlider2.setValue(Math.round(far));
+        } finally {
+            syncingViewportControls = false;
+        }
     }
 
     public SceneComposerToolController getToolController() {

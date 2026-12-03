@@ -1,0 +1,6 @@
+Viewport com.jme3.system.lwjgl.LwjglCanvas, Java 25.0.5.1, OS Windows 11
+NewGeometryAction [NewGeometryBoxAction, NewGeometryCylinderAction, NewGeometryLineAction, NewGeometryQuadAction, NewGeometrySphereAction, NewGeometryWireBoxAction, NewGeometryWireSphereAction]
+NewSpatialAction [AddSkyboxAction, AddTerrainAction, NewGeometryBoxAction, NewGeometryCylinderAction, NewGeometryLineAction, NewGeometryQuadAction, NewGeometrySphereAction, NewGeometryWireBoxAction, NewGeometryWireSphereAction, NewNavMeshWizardAction]
+NewControlAction [NewCharacterAction, NewCustomControlWizardAction, NewMotionEventAction, NewRigidBodyAction]
+ToolAction [AtlasBatchGeometry, GenerateLODTool, GenerateTangentsTool, GenerateTerrainEntropiesAction, OptimizeGeometry, RenameTerrainAction]
+PASS PUBLISHED OBSERVATORY

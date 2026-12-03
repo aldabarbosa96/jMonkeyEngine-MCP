@@ -4,7 +4,7 @@
  */
 package com.jme3.gde.nmgen.wizard;
 
-import com.jme3.bounding.BoundingBox;
+
 import com.jme3.gde.core.sceneexplorer.nodes.actions.AbstractNewSpatialWizardAction;
 import com.jme3.gde.core.sceneexplorer.nodes.actions.NewSpatialAction;
 import com.jme3.gde.nmgen.NavMeshGenerator;
@@ -30,7 +30,7 @@ import org.openide.WizardDescriptor;
 
 @org.openide.util.lookup.ServiceProvider(service = NewSpatialAction.class)
 @SuppressWarnings({"unchecked", "rawtypes"})
-public final class NewNavMeshWizardAction extends AbstractNewSpatialWizardAction {
+public final class NewNavMeshWizardAction extends AbstractNewSpatialWizardAction implements com.jme3.gde.core.sceneexplorer.nodes.actions.NavigationMeshBuilder {
 
     private WizardDescriptor.Panel[] panels;
     private NavMeshGenerator generator;
@@ -66,14 +66,42 @@ public final class NewNavMeshWizardAction extends AbstractNewSpatialWizardAction
         }
         ProgressHandle progressHandle = ProgressHandle.createHandle("Generating NavMesh");
         progressHandle.start();
-        final Geometry navMesh = new Geometry("NavMesh");
         try {
-            //TODO: maybe offload to other thread..
-            WizardDescriptor wizardDescriptor = (WizardDescriptor) configuration;
+            WizardDescriptor wizard = (WizardDescriptor)configuration;
+            return build(rootNode, pm, (NavMeshGenerator)wizard.getProperty("generator"));
+        } finally {
+            progressHandle.finish();
+        }
+    }
 
-            NavMeshGenerator generator = (NavMeshGenerator) wizardDescriptor.getProperty("generator");
-            IntermediateData id = new IntermediateData();
+    @Override public Spatial buildNavigation(Node input, com.jme3.asset.AssetManager manager, java.util.Map<String,Object> settings) {
+        var generator=new NavMeshGenerator();
+        for(var entry:settings.entrySet()) {
+            switch(entry.getKey()) {
+                case "cellSize" -> generator.setCellSize(((Number)entry.getValue()).floatValue());
+                case "cellHeight" -> generator.setCellHeight(((Number)entry.getValue()).floatValue());
+                case "minTraversableHeight" -> generator.setMinTraversableHeight(((Number)entry.getValue()).floatValue());
+                case "maxTraversableStep" -> generator.setMaxTraversableStep(((Number)entry.getValue()).floatValue());
+                case "maxTraversableSlope" -> generator.setMaxTraversableSlope(((Number)entry.getValue()).floatValue());
+                case "traversableAreaBorderSize" -> generator.setTraversableAreaBorderSize(((Number)entry.getValue()).floatValue());
+                case "maxEdgeLength" -> generator.setMaxEdgeLength(((Number)entry.getValue()).floatValue());
+                case "edgeMaxDeviation" -> generator.setEdgeMaxDeviation(((Number)entry.getValue()).floatValue());
+                case "contourSampleDistance" -> generator.setContourSampleDistance(((Number)entry.getValue()).floatValue());
+                case "contourMaxDeviation" -> generator.setContourMaxDeviation(((Number)entry.getValue()).floatValue());
+                case "smoothingThreshold" -> generator.setSmoothingThreshold(((Number)entry.getValue()).intValue());
+                case "mergeRegionSize" -> generator.setMergeRegionSize(((Number)entry.getValue()).intValue());
+                case "minUnconnectedRegionSize" -> generator.setMinUnconnectedRegionSize(((Number)entry.getValue()).intValue());
+                case "maxVertsPerPoly" -> generator.setMaxVertsPerPoly(((Number)entry.getValue()).intValue());
+                case "clipLedges" -> generator.setClipLedges((boolean)entry.getValue());
+                case "useConservativeExpansion" -> generator.setUseConservativeExpansion((boolean)entry.getValue());
+                default -> throw new IllegalArgumentException("Unknown navigation option: "+entry.getKey());
+            }
+        }
+        return build(input, manager, generator);
+    }
 
+    private Geometry build(Node rootNode, com.jme3.asset.AssetManager manager, NavMeshGenerator generator) {
+            Geometry navMesh=new Geometry("NavMesh");
             generator.setIntermediateData(null);
 
             Mesh mesh = new Mesh();
@@ -82,42 +110,57 @@ public final class NewNavMeshWizardAction extends AbstractNewSpatialWizardAction
             Mesh optiMesh = generator.optimize(mesh);
             if(optiMesh == null) return null;
 
-            Material material = new Material(pm, "Common/MatDefs/Misc/Unshaded.j3md");
+            Material material = new Material(manager, "Common/MatDefs/Misc/Unshaded.j3md");
             material.getAdditionalRenderState().setWireframe(true);
             material.setColor("Color", ColorRGBA.Green);
             navMesh.setMaterial(material);
             navMesh.setMesh(optiMesh);
             navMesh.setCullHint(CullHint.Always);
-            navMesh.setModelBound(new BoundingBox());
-        } finally {
-            progressHandle.finish();
-        }
-
-        return navMesh;
+            navMesh.updateModelBound();
+            return navMesh;
     }
 
-    private List<Geometry> findGeometries(Node node, List<Geometry> geoms, NavMeshGenerator generator, Node originalRoot) {
-        if (node instanceof Terrain) {
-            Terrain terr = (Terrain)node;
-            Mesh merged = generator.terrain2mesh(terr);
-            Geometry g = new Geometry("mergedTerrain");
-            g.setMesh(merged);
-            if (node != originalRoot) {
-                g.setLocalScale(((Node)terr).getLocalScale());
-                g.setLocalTranslation(((Node)terr).getLocalTranslation());
+    private List<Geometry> findGeometries(Node node, List<Geometry> geometries, NavMeshGenerator generator, Node root) {
+        if (node instanceof Terrain terrain) {
+            geometries.add(navigationGeometry(node, generator.terrain2mesh(terrain), root));
+        } else {
+            for (Spatial child : node.getChildren()) {
+                if (child instanceof Geometry geometry && geometry.getMesh()!=null) {
+                    var mode=geometry.getMesh().getMode();
+                    if (mode==Mesh.Mode.Triangles || mode==Mesh.Mode.TriangleStrip || mode==Mesh.Mode.TriangleFan)
+                        geometries.add(navigationGeometry(geometry, geometry.getMesh(), root));
+                } else if (child instanceof Node branch) {
+                    findGeometries(branch, geometries, generator, root);
+                }
             }
-            geoms.add(g);
-            return geoms;
         }
+        return geometries;
+    }
 
-        for (Spatial spatial : node.getChildren()) {
-            if (spatial instanceof Geometry) {
-                geoms.add((Geometry) spatial);
-            } else if (spatial instanceof Node) {
-                findGeometries((Node) spatial, geoms, generator, originalRoot);
-            }
+    /** The navigation solver consumes only positions and triangles in the selected node's space. */
+    private Geometry navigationGeometry(Spatial source, Mesh mesh, Node root) {
+        var positions=mesh.getFloatBuffer(com.jme3.scene.VertexBuffer.Type.Position);
+        float[] local=new float[mesh.getVertexCount()*3];
+        var point=new com.jme3.math.Vector3f();
+        for(int i=0;i<local.length;i+=3) {
+            point.set(positions.get(i),positions.get(i+1),positions.get(i+2));
+            source.localToWorld(point,point);
+            root.worldToLocal(point,point);
+            local[i]=point.x;
+            local[i+1]=point.y;
+            local[i+2]=point.z;
         }
-        return geoms;
+        int[] indices=new int[mesh.getTriangleCount()*3];
+        int[] triangle=new int[3];
+        for(int i=0;i<indices.length;i+=3) {
+            mesh.getTriangle(i/3,triangle);
+            System.arraycopy(triangle,0,indices,i,3);
+        }
+        var result=new Mesh();
+        result.setBuffer(com.jme3.scene.VertexBuffer.Type.Position,3,local);
+        result.setBuffer(com.jme3.scene.VertexBuffer.Type.Index,3,indices);
+        result.updateBound();
+        return new Geometry("Navigation input",result);
     }
 
     /**

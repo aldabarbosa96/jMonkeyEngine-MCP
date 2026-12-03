@@ -1,0 +1,108 @@
+--- a/com/jme3/font/BitmapText.java
++++ b/com/jme3/font/BitmapText.java
+@@ -54,6 +54,12 @@ public class BitmapText extends Node {
+ 
+     // The font used to render this text.
+     private BitmapFont font;
++    private boolean rightToLeft;
++    private boolean arrayBased;
++
++    protected BitmapText() {
++        // BinaryImporter initializes the font and pages in read().
++    }
+     // Stores the text content and its layout properties (size, box, alignment, etc.).
+     private StringBlock block;
+     // A flag indicating whether the text needs to be re-assembled
+@@ -97,10 +103,16 @@ public class BitmapText extends Node {
+      * This might affect performance or compatibility depending on the renderer.
+      */
+     public BitmapText(BitmapFont font, boolean rightToLeft, boolean arrayBased) {
++        initialize(font, rightToLeft, arrayBased);
++    }
++
++    private void initialize(BitmapFont font, boolean rightToLeft, boolean arrayBased) {
++        this.rightToLeft = rightToLeft;
++        this.arrayBased = arrayBased;
+         textPages = new BitmapTextPage[font.getPageSize()];
+         for (int page = 0; page < textPages.length; page++) {
+             textPages[page] = new BitmapTextPage(font, arrayBased, page);
+-            attachChild(textPages[page]);
++            attachChildAt(textPages[page],page);
+         }
+ 
+         this.font = font;
+@@ -109,6 +121,60 @@ public class BitmapText extends Node {
+         letters = new Letters(font, block, rightToLeft);
+     }
+ 
++    @Override
++    public void write(com.jme3.export.JmeExporter exporter) throws java.io.IOException {
++        // Font pages are generated geometries, not independently loadable children.
++        var original = children;
++        try {
++            children = new com.jme3.util.SafeArrayList<>(com.jme3.scene.Spatial.class);
++            for (var child : original) if (!(child instanceof BitmapTextPage)) children.add(child);
++            super.write(exporter);
++        } finally {
++            children = original;
++        }
++        var out = exporter.getCapsule(this);
++        out.write(font, "font", null);
++        out.write(rightToLeft, "rtl", false);
++        out.write(arrayBased, "arrayBased", true);
++        out.write(getText(), "text", "");
++        out.write(getColor(), "textColor", null);
++        out.write(letters.appearance(), "glyphAppearance", null);
++        out.write(getAlpha(), "alpha", -1f);
++        out.write(getSize(), "size", font.getPreferredSize());
++        var box = block.getTextBox();
++        if (box != null) out.write(new float[]{box.x,box.y,box.width,box.height}, "box", null);
++        out.write(getAlignment(), "align", Align.Left);
++        out.write(getVerticalAlignment(), "valign", VAlign.Top);
++        out.write(getLineWrapMode(), "wrap", LineWrapMode.Word);
++        out.write(block.getTabPosition(), "tabs", null);
++        out.write(block.getTabWidth(), "tabWidth", 50f);
++        out.write(block.getEllipsisChar(), "ellipsis", 0x2026);
++    }
++
++    @Override
++    public void read(com.jme3.export.JmeImporter importer) throws java.io.IOException {
++        super.read(importer);
++        var in = importer.getCapsule(this);
++        var savedFont = (BitmapFont) in.readSavable("font", null);
++        if (savedFont == null) throw new java.io.IOException("BitmapText has no serialized font");
++        initialize(savedFont, in.readBoolean("rtl", false), in.readBoolean("arrayBased", true));
++        var box = in.readFloatArray("box", null);
++        if (box != null) setBox(new Rectangle(box[0],box[1],box[2],box[3]));
++        setAlignment(in.readEnum("align", Align.class, Align.Left));
++        setVerticalAlignment(in.readEnum("valign", VAlign.class, VAlign.Top));
++        setLineWrapMode(in.readEnum("wrap", LineWrapMode.class, LineWrapMode.Word));
++        setSize(in.readFloat("size", font.getPreferredSize()));
++        setTabPosition(in.readFloatArray("tabs", null));
++        setTabWidth(in.readFloat("tabWidth", 50f));
++        setEllipsisChar((char) in.readInt("ellipsis", 0x2026));
++        setText(in.readString("text", ""));
++        var color = (ColorRGBA) in.readSavable("textColor", null);
++        if (color != null) setColor(color);
++        float alpha = in.readFloat("alpha", -1f);
++        if (alpha >= 0f) setAlpha(alpha);
++        letters.restoreAppearance(in.readIntArray("glyphAppearance", null));
++    }
++
+     @Override
+     public BitmapText clone() {
+         return (BitmapText) super.clone(false);
+@@ -135,7 +201,12 @@ public class BitmapText extends Node {
+         // Change in behavior: The 'letters' field was not cloned or recreated
+         // before.  I'm not sure how this worked and suspect BitmapText was just
+         // not cloneable if you planned to change the text later. -pspeed
+-        this.letters = new Letters(font, block, letters.getQuad().isRightToLeft());
++        var source = (BitmapText) original;
++        this.letters = new Letters(font, block, rightToLeft);
++        if (source.getColor() != null) setColor(source.getColor().clone());
++        if (source.getAlpha() >= 0f) setAlpha(source.getAlpha());
++        letters.restoreAppearance(source.letters.appearance());
++        needRefresh = true;
+ 
+         // Just noticed BitmapText is not even writable/readable really...
+         // so I guess cloning doesn't come up that often.

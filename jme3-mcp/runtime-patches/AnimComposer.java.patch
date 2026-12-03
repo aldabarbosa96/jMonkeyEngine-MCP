@@ -1,0 +1,33 @@
+--- a/com/jme3/anim/AnimComposer.java
++++ b/com/jme3/anim/AnimComposer.java
+@@ -390,2 +390,14 @@
++    /** Restore a layer at its original blending priority, retaining its identity. */
++    public void restoreLayer(AnimLayer layer, int index) {
++        Map<String, AnimLayer> updated = new LinkedHashMap<>(layers);
++        updated.remove(layer.getName());
++        if (index < 0 || index > updated.size()) throw new IllegalArgumentException("Invalid layer index");
++        layers = new LinkedHashMap<>();
++        for (AnimLayer other : updated.values()) {
++            if (layers.size() == index) layers.put(layer.getName(), layer);
++            layers.put(other.getName(), other);
++        }
++        layers.putIfAbsent(layer.getName(), layer);
++    }
+     public void removeLayer(String name) {
+         layers.remove(name);
+@@ -560,2 +571,10 @@
+         layers.putIfAbsent(DEFAULT_LAYER, new AnimLayer(DEFAULT_LAYER, null));
++        String[] order = ic.readStringArray("layerOrder", new String[]{DEFAULT_LAYER});
++        Map<String, AnimLayer> ordered = new LinkedHashMap<>();
++        for (String name : order) {
++            AnimLayer layer = layers.get(name);
++            if (layer != null) ordered.put(name, layer);
++        }
++        ordered.putAll(layers);
++        layers = ordered;
+     }
+@@ -575,3 +594,4 @@
+         oc.writeStringSavableMap(layers, "layers", new HashMap<String, AnimLayer>());
++        oc.write(layers.keySet().toArray(new String[0]), "layerOrder", null);
+     }
+ }

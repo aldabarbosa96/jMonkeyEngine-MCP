@@ -99,6 +99,25 @@ public class JmeSpatial extends AbstractSceneExplorerNode {
         super.setName(spatial.getName());
     }
 
+    /** Access the native Scene Explorer track filters on the Swing event thread. */
+    public java.util.Map<String,Boolean> animationTrackVisibility(java.util.Map<String,Boolean> changes) {
+        for (Node node:getChildren().getNodes(true)) {
+            if (node instanceof com.jme3.gde.core.sceneexplorer.nodes.animation.JmeAnimControl control) {
+                changes.forEach((key,visible) -> {
+                    switch (key) {
+                        case "bone" -> control.setDisplayBoneTracks(visible);
+                        case "audio" -> control.setDisplayAudioTracks(visible);
+                        case "effect" -> control.setDisplayEffectTracks(visible);
+                        default -> throw new IllegalArgumentException("Unknown track filter");
+                    }
+                });
+                return java.util.Map.of("bone",control.isDisplayBoneTracks(),"audio",control.isDisplayAudioTracks(),
+                        "effect",control.isDisplayEffectTracks());
+            }
+        }
+        throw new IllegalArgumentException("No legacy animation control in Scene Explorer");
+    }
+
     public JmeSpatial getChild(Spatial spat) {
         if (spat == null) {
             return null;

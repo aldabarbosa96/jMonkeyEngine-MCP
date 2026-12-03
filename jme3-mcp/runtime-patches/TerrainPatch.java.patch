@@ -1,0 +1,15 @@
+--- a/com/jme3/terrain/geomipmap/TerrainPatch.java
++++ b/com/jme3/terrain/geomipmap/TerrainPatch.java
+@@ -700,2 +700,12 @@
++    /** Snapshot the persisted entropy cache without triggering its lazy calculation. */
++    public float[] copyLodEntropies() {
++        return lodEntropy == null ? null : lodEntropy.clone();
++    }
++
++    /** Restore the cache after a recalculation or editor undo. */
++    public void restoreLodEntropies(float[] values) {
++        lodEntropy = values == null ? null : values.clone();
++    }
++
+     public float[] getLodEntropies(){
+         if (lodEntropy == null){

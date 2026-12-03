@@ -58,7 +58,9 @@ public class LightProbeGizmo extends NodeCallback {
     
     protected float getRadius() {
         if (lightProbe.isReady()) {
-            return ((BoundingSphere)lightProbe.getBounds()).getRadius();
+            if (lightProbe.getArea() instanceof com.jme3.light.OrientedBoxProbeArea box)
+                return box.getExtent().length();
+            return lightProbe.getArea().getRadius();
         } else {
             return 0f;
         }
@@ -91,7 +93,9 @@ public class LightProbeGizmo extends NodeCallback {
      */
     @Override
     public void onResize(Vector3f oldScale, Vector3f newScale) {
-        jmeProbe.getLightProbe().getArea().setRadius(LightGizmoFactory.scaleToRadius(newScale));
+        if (lightProbe.getArea() instanceof com.jme3.light.OrientedBoxProbeArea box)
+            box.setExtent(newScale);
+        else lightProbe.getArea().setRadius(LightGizmoFactory.scaleToRadius(newScale));
     }
 
     /**
@@ -112,14 +116,14 @@ public class LightProbeGizmo extends NodeCallback {
     // Convert Radius to a fake "scale"
     @Override
     public Vector3f getLocalScale() {
+        if (lightProbe.getArea() instanceof com.jme3.light.OrientedBoxProbeArea box) return box.getExtent().clone();
         float r = getRadius();
         return new Vector3f(r, r, r);
     }
 
     @Override
     public Vector3f getWorldScale() {
-        float r = getRadius();
-        return new Vector3f(r, r, r);
+        return getLocalScale();
     }
 
     @Override

@@ -1,3 +1,9 @@
+# jMonkeyEngine MCP
+
+An open-source MCP server for the native jMonkeyEngine SDK editors. Build and edit 3D scenes from Codex or Claude Code through a local authenticated endpoint. Changes appear in Scene Composer and use its native persistence and undo history.
+
+[Setup and client configuration](jme3-mcp/README.md) · [Scene Composer coverage](jme3-mcp/SCENE_COMPOSER.md) · [Cumbre 09 example](examples/Cumbre09/README.md)
+
 # jMonkeyEngine Software Development Kit (SDK) [![Build Status](https://github.com/jMonkeyEngine/sdk/actions/workflows/gradle.yml/badge.svg)](../../actions)
 
 Welcome to the repository of the jMonkeyEngine Software Development Kit (SDK).

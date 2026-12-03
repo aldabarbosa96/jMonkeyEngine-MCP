@@ -1,0 +1,14 @@
+--- a/com/jme3/audio/openal/ALAudioRenderer.java
++++ b/com/jme3/audio/openal/ALAudioRenderer.java
+@@ -400,5 +400,10 @@
+         // Stops channels and detaches buffers/filters
+         for (int i = 0; i < channelSources.length; i++) {
+             if (channelSources[i] != null) {
++                AudioSource source = channelSources[i];
++                if (source.getChannel() == i) {
++                    source.setStatus(Status.Stopped);
++                    source.setChannel(-1);
++                }
+                 clearChannel(i);
+             }
+

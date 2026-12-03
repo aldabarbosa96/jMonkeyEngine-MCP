@@ -1,0 +1,17 @@
+--- a/com/jme3/font/LetterQuad.java
++++ b/com/jme3/font/LetterQuad.java
+@@ -113,6 +113,14 @@ class LetterQuad {
+         return c;
+     }
+ 
++    int packedColor() { return colorInt; }
++    int fontStyle() { return style; }
++
++    void restoreAppearance(int rgba, int fontStyle) {
++        colorInt = rgba;
++        setStyle(fontStyle);
++    }
++
+     int getIndex() {
+         return index;
+     }

@@ -1,0 +1,25 @@
+--- a/com/jme3/effect/shapes/EmitterMeshVertexShape.java
++++ b/com/jme3/effect/shapes/EmitterMeshVertexShape.java
+@@ -210,5 +210,7 @@
+         OutputCapsule oc = ex.getCapsule(this);
+-        oc.writeSavableArrayList((ArrayList<List<Vector3f>>) vertices, "vertices", null);
+-        oc.writeSavableArrayList((ArrayList<List<Vector3f>>) normals, "normals", null);
++        if (vertices != null) oc.writeSavableArrayListArray(vertices.stream()
++                .map(ArrayList::new).toArray(ArrayList[]::new), "vertexGroups", null);
++        if (normals != null) oc.writeSavableArrayListArray(normals.stream()
++                .map(ArrayList::new).toArray(ArrayList[]::new), "normalGroups", null);
+     }
+ 
+@@ -220,3 +222,12 @@
+         InputCapsule ic = im.getCapsule(this);
++        ArrayList[] groups = ic.readSavableArrayListArray("vertexGroups", null);
++        if (groups != null) {
++            vertices = new ArrayList<>(groups.length);
++            for (ArrayList group : groups) vertices.add(group);
++            normals = new ArrayList<>();
++            ArrayList[] stored = ic.readSavableArrayListArray("normalGroups", null);
++            if (stored != null) for (ArrayList group : stored) normals.add(group);
++            return;
++        }
+         this.vertices = ic.readSavableArrayList("vertices", null);
+ 
