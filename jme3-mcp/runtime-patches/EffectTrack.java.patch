@@ -1,0 +1,33 @@
+--- a/com/jme3/animation/EffectTrack.java
++++ b/com/jme3/animation/EffectTrack.java
+@@ -216,6 +216,16 @@ public class EffectTrack implements ClonableTrack {
+         }
+     }
+ 
++    /** Release the temporary emission state before the editor restores the emitter. */
++    public float getEmissionRate() { return particlesPerSeconds; }
++
++    public void finishPreview() {
++        emitted = false;
++        emitter.killAllParticles();
++        emitter.removeControl(killParticles);
++        killParticles.stopRequested = false;
++    }
++
+     // Stop the emitter from emitting.
+     private void stop() {
+         emitter.setParticlesPerSec(0);
+@@ -348,8 +358,11 @@ public class EffectTrack implements ClonableTrack {
+      */
+     public void setEmitter(ParticleEmitter emitter) {
+         if (this.emitter != null) {
+-            TrackInfo data = (TrackInfo) emitter.getUserData("TrackInfo");
+-            data.getTracks().remove(this);
++            TrackInfo data = this.emitter.getUserData("TrackInfo");
++            if (data != null) {
++                data.getTracks().remove(this);
++                if (data.getTracks().isEmpty()) this.emitter.setUserData("TrackInfo", null);
++            }
+         }
+         this.emitter = emitter;
+         //saving particles per second value

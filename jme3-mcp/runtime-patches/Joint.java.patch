@@ -1,0 +1,23 @@
+--- a/com/jme3/anim/Joint.java
++++ b/com/jme3/anim/Joint.java
+@@ -390,3 +390,20 @@
++    /** Inspect the optional attachment node without creating it. */
++    public Node peekAttachmentsNode() {
++        return attachedNode;
++    }
++
++    /** Restore the same node so subsequent edits retain their original target. */
++    public void restoreAttachmentsNode(Node node) {
++        if (attachedNode != null || node.getUserData("AttachedBone") != this)
++            throw new IllegalStateException("Expected this joint's detached node");
++        attachedNode = node;
++    }
++    /** Release a detached, empty attachment node created by the editor. */
++    public void releaseAttachmentsNode(Node node) {
++        if (node != attachedNode || node.getParent() != null || node.getQuantity() != 0)
++            throw new IllegalStateException("Expected an empty detached joint attachment");
++        attachedNode = null;
++    }
+     public Transform getInitialTransform() {
+         return initialTransform;
+     }

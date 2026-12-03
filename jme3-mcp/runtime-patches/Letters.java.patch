@@ -1,0 +1,31 @@
+--- a/com/jme3/font/Letters.java
++++ b/com/jme3/font/Letters.java
+@@ -401,6 +401,28 @@ class Letters {
+         setColor(0, block.getText().length(), color);
+     }
+ 
++    int[] appearance() {
++        int count = 0;
++        for (LetterQuad q = head.getNext(); !q.isTail(); q = q.getNext()) count++;
++        int[] saved = new int[count * 2];
++        int i = 0;
++        for (LetterQuad q = head.getNext(); !q.isTail(); q = q.getNext()) {
++            saved[i++] = q.packedColor();
++            saved[i++] = q.fontStyle();
++        }
++        return saved;
++    }
++
++    void restoreAppearance(int[] saved) {
++        if (saved == null) return;
++        int i = 0;
++        for (LetterQuad q = head.getNext(); !q.isTail() && i+1 < saved.length; q = q.getNext()) {
++            q.restoreAppearance(saved[i], saved[i+1]);
++            i += 2;
++        }
++        invalidate();
++    }
++
+     ColorRGBA getBaseColor() {
+         return baseColor;
+     }

@@ -1,5 +1,7 @@
 Manifest-Version: 1.0
 OpenIDE-Module: com.jme3.gde.core.baselibs/1
-OpenIDE-Module-Implementation-Version: 0
+OpenIDE-Module-Implementation-Version: 1
+OpenIDE-Module-Provides: com.jme3.gde.core.baselibs.scenePersistence,
+ com.jme3.gde.core.baselibs.sceneMedia, com.jme3.gde.core.baselibs.terrainEntropy
 OpenIDE-Module-Localizing-Bundle: com/jme3/gde/core/baselibs/Bundle.properties
 

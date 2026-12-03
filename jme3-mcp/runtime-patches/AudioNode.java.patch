@@ -1,0 +1,15 @@
+--- a/com/jme3/audio/AudioNode.java
++++ b/com/jme3/audio/AudioNode.java
+@@ -321,3 +321,12 @@
++    /** Change the clip of an existing stopped source, preserving scene references. */
++    public void replaceStoppedClip(AudioData clip, AudioKey key) {
++        if (status != AudioSource.Status.Stopped || channel != -1) {
++            throw new IllegalStateException("Stop playback before replacing the clip");
++        }
++        data = clip;
++        audioKey = key;
++    }
++
+     public AudioKey getAudioKey() {
+         return audioKey;
+     }

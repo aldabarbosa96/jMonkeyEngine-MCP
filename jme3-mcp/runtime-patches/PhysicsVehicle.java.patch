@@ -1,0 +1,41 @@
+--- a/com/jme3/bullet/objects/PhysicsVehicle.java
++++ b/com/jme3/bullet/objects/PhysicsVehicle.java
+@@ -314,7 +314,7 @@ public class PhysicsVehicle extends PhysicsRigidBody {
+             int wheelIndex = controller.addWheel(wheel, tuning);
+             wheel.setVehicleId(controllerId, wheelIndex);
+             assert wheel.checkCopies();
+-            wheel.setSuspensionLength(0f);
++            // setVehicleId restores the serialized suspension state.
+         }
+     }
+ 
+@@ -485,11 +485,29 @@ public class PhysicsVehicle extends PhysicsRigidBody {
+      * @param wheelIndex the index of the wheel to remove (&ge;0, &lt;count)
+      */
+     public void removeWheel(int wheelIndex) {
++        if (!isInWorld()) {
++            detachWheelStates();
++            wheels.remove(wheelIndex);
++            return;
++        }
+         wheels.remove(wheelIndex);
+         rebuildRigidBody();
+         //Bullet has no API to remove a wheel.
+     }
+ 
++    /** Restore a detached wheel, preserving its identity and order for editor undo. */
++    public void insertDetachedWheel(int index, VehicleWheel wheel) {
++        if (isInWorld() || wheels.contains(wheel)) {
++            throw new IllegalStateException("Expected a detached wheel and a stopped vehicle");
++        }
++        detachWheelStates();
++        wheels.add(index, wheel);
++    }
++
++    private void detachWheelStates() {
++        for (VehicleWheel wheel : wheels) wheel.detachVehicle();
++        controller = null;
++    }
+     /**
+      * Reset this vehicle's suspension. The vehicle must be added to a
+      * PhysicsSpace.

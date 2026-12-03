@@ -31,6 +31,14 @@
  */
 package com.jme3.gde.scenecomposer;
 
+import com.jme3.gde.scenecomposer.tools.SelectTool;
+
+import com.jme3.gde.scenecomposer.tools.ScaleTool;
+
+import com.jme3.gde.scenecomposer.tools.RotateTool;
+
+import com.jme3.gde.scenecomposer.tools.MoveTool;
+
 import com.jme3.asset.AssetManager;
 import com.jme3.collision.CollisionResult;
 import com.jme3.collision.CollisionResults;
@@ -350,6 +358,27 @@ public class SceneComposerToolController extends SceneToolController {
 
     public Spatial getMarker(AbstractSceneExplorerNode node) {
         return nonSpatialMarkers.get(node);
+    }
+
+    public boolean isGridVisible() { return showGrid; }
+    public boolean isSelectionVisible() { return showSelection; }
+    public enum EditMode { select, move, rotate, scale }
+
+    public EditMode getEditMode() {
+        if (editTool instanceof MoveTool) return EditMode.move;
+        if (editTool instanceof RotateTool) return EditMode.rotate;
+        if (editTool instanceof ScaleTool) return EditMode.scale;
+        return EditMode.select;
+    }
+
+    /** Switch the active gizmo on the render thread. */
+    public void setEditMode(EditMode mode) {
+        doEnableEditTool(switch (mode) {
+            case select -> new SelectTool();
+            case move -> new MoveTool();
+            case rotate -> new RotateTool();
+            case scale -> new ScaleTool();
+        });
     }
 
     public boolean isSnapToGrid() {

@@ -436,7 +436,7 @@ public class SceneApplication extends LegacyApplication implements LookupProvide
 
     private void closeScene(final SceneRequest oldRequest, final SceneRequest newRequest) {
         java.awt.EventQueue.invokeLater(() -> {
-            if (oldRequest == null) {
+            if (oldRequest == null || oldRequest != currentSceneRequest) {
                 return;
             }
             notifyClose(oldRequest);
@@ -448,6 +448,9 @@ public class SceneApplication extends LegacyApplication implements LookupProvide
                 }
             }
             if (newRequest == null) {
+                // Closing the native viewer can stop Canvas frames and trigger componentClosed.
+                // Publish the logical close before the window callback can request a second close.
+                currentSceneRequest = null;
                 setCurrentFileNode(null);
                 setWindowTitle("OpenGL Window");
                 setHelpContext(null);

@@ -1,0 +1,61 @@
+configurations { mcpRuntime }
+
+dependencies {
+    mcpRuntime 'io.modelcontextprotocol.sdk:mcp:2.2.0'
+    mcpRuntime 'org.apache.tomcat.embed:tomcat-embed-core:10.1.62'
+}
+
+tasks.register('copyMcpLibraries', Sync) {
+    from configurations.mcpRuntime
+    into layout.projectDirectory.dir('jme3-mcp/release/modules/ext/mcp')
+}
+tasks.named('buildSdk') { dependsOn 'copyMcpLibraries' }
+
+def mcpModules = ['jme3-core-baselibs', 'jme3-core', 'jme3-scenecomposer', 'jme3-navmesh-gen', 'jme3-mcp']
+
+tasks.register('mcpNbm') {
+    group = 'distribution'
+    description = 'Builds the jme3-mcp plugin for installation through the SDK Plugin Manager.'
+    dependsOn 'buildSdk'
+    doLast {
+        mcpModules.each { module ->
+            def codeName = file("${module}/manifest.mf").withInputStream {
+                new java.util.jar.Manifest(it).mainAttributes.getValue('OpenIDE-Module').split('/')[0]
+            }
+            def filename = codeName.replace('.', '-') + '.nbm'
+            def output = file("${module}/build").toPath()
+            java.nio.file.Files.createDirectories(output)
+            // MakeNBM may reuse an old archive when only a class-path extension JAR changed.
+            def stage = java.nio.file.Files.createTempDirectory(output, 'mcp-package-')
+            try {
+                ant.ant(dir: module, antfile: 'build.xml', target: 'nbm-nosignature', inheritAll: false) {
+                    property(name: 'nbm', value: stage.fileName.toString() + '/' + filename)
+                    property(name: 'spec.version.base', value: project.jmeVersion)
+                    property(name: 'storepass', value: '')
+                    property(name: 'use.pack200', value: 'false')
+                }
+                java.nio.file.Files.move(stage.resolve(filename), output.resolve(filename),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                java.nio.file.Files.deleteIfExists(stage.resolve(filename))
+                java.nio.file.Files.deleteIfExists(stage)
+            }
+        }
+    }
+}
+
+tasks.register('mcpDistribution', Zip) {
+    group = 'distribution'
+    description = 'Packages the Scene Composer plugins and their installation and acceptance guides.'
+    dependsOn 'mcpNbm'
+    archiveFileName.set("jme3-mcp-${project.jmeVersion}-scene.zip")
+    destinationDirectory.set(layout.buildDirectory.dir('distributions'))
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    mcpModules.each { module ->
+        from(fileTree("${module}/build") { include '*.nbm' }) { into 'plugins' }
+    }
+    from('jme3-mcp') { include 'README.md', 'SCENE_COMPOSER.md', 'ACCEPTANCE.md' }
+    from('license-jme.txt')
+}

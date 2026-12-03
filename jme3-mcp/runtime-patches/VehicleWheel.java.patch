@@ -1,0 +1,102 @@
+--- a/com/jme3/bullet/objects/VehicleWheel.java
++++ b/com/jme3/bullet/objects/VehicleWheel.java
+@@ -114,6 +114,9 @@ public class VehicleWheel implements JmeCloneable, Savable {
+      * unique identifier of the btRaycastVehicle
+      */
+     private long vehicleId = 0L;
++    // Before attachment there is no Bullet wheel to query.
++    private float rotationBeforeAttach;
++    private float suspensionBeforeAttach;
+     /**
+      * reusable rotation matrix
+      */
+@@ -276,7 +279,7 @@ public class VehicleWheel implements JmeCloneable, Savable {
+      * @return the amount of impulse
+      */
+     public float getBrake() {
+-        float result = getBrake(vehicleId, wheelIndex);
++        float result = vehicleId == 0L ? 0f : getBrake(vehicleId, wheelIndex);
+         return result;
+     }
+ 
+@@ -356,7 +359,7 @@ public class VehicleWheel implements JmeCloneable, Savable {
+      * @return the amount of force applied (TODO positive direction?)
+      */
+     public float getEngineForce() {
+-        float result = getEngineForce(vehicleId, wheelIndex);
++        float result = vehicleId == 0L ? 0f : getEngineForce(vehicleId, wheelIndex);
+         return result;
+     }
+ 
+@@ -468,7 +471,7 @@ public class VehicleWheel implements JmeCloneable, Savable {
+      * @return the angle (in radians)
+      */
+     public float getRotationAngle() {
+-        float result = getRotationAngle(vehicleId, wheelIndex);
++        float result = vehicleId == 0L ? rotationBeforeAttach : getRotationAngle(vehicleId, wheelIndex);
+         return result;
+     }
+ 
+@@ -491,7 +494,7 @@ public class VehicleWheel implements JmeCloneable, Savable {
+      * @return angle (in radians, 0=straight, left is positive)
+      */
+     public float getSteerAngle() {
+-        float result = getSteerAngle(vehicleId, wheelIndex);
++        float result = vehicleId == 0L ? 0f : getSteerAngle(vehicleId, wheelIndex);
+         return result;
+     }
+ 
+@@ -502,7 +505,7 @@ public class VehicleWheel implements JmeCloneable, Savable {
+      * @return the length (in physics-space units)
+      */
+     public float getSuspensionLength() {
+-        float result = getSuspensionLength(vehicleId, wheelIndex);
++        float result = vehicleId == 0L ? suspensionBeforeAttach : getSuspensionLength(vehicleId, wheelIndex);
+         return result;
+     }
+ 
+@@ -718,7 +721,8 @@ public class VehicleWheel implements JmeCloneable, Savable {
+      * @param angle the desired angle (in radians)
+      */
+     public void setRotationAngle(float angle) {
+-        setRotationAngle(vehicleId, wheelIndex, angle);
++        rotationBeforeAttach = angle;
++        if (vehicleId != 0L) setRotationAngle(vehicleId, wheelIndex, angle);
+     }
+ 
+     /**
+@@ -729,7 +733,8 @@ public class VehicleWheel implements JmeCloneable, Savable {
+      * @param length the desired length (in physics-space units)
+      */
+     public void setSuspensionLength(float length) {
+-        setSuspensionLength(vehicleId, wheelIndex, length);
++        suspensionBeforeAttach = length;
++        if (vehicleId != 0L) setSuspensionLength(vehicleId, wheelIndex, length);
+     }
+ 
+     /**
+@@ -756,9 +761,16 @@ public class VehicleWheel implements JmeCloneable, Savable {
+ 
+         this.vehicleId = vehicleId;
+         this.wheelIndex = wheelIndex;
++        setRotationAngle(vehicleId, wheelIndex, rotationBeforeAttach);
++        setSuspensionLength(vehicleId, wheelIndex, suspensionBeforeAttach);
+         applyInfo();
+     }
+ 
++    void detachVehicle() {
++        rotationBeforeAttach = getRotationAngle();
++        suspensionBeforeAttach = getSuspensionLength();
++        vehicleId = 0L;
++    }
+     /**
+      * Alter this wheel's damping when the suspension is compressed (native
+      * field: m_wheelsDampingCompression).
+@@ -839,6 +851,7 @@ public class VehicleWheel implements JmeCloneable, Savable {
+         this.tmpMatrix = cloner.clone(tmpMatrix);
+         this.tmpInverseWheelRotation = cloner.clone(tmpInverseWheelRotation);
+ 
++        vehicleId = 0L;
+         VehicleWheel originalWheel = (VehicleWheel) original;
+         setRotationAngle(originalWheel.getRotationAngle());
+         setSuspensionLength(originalWheel.getSuspensionLength());

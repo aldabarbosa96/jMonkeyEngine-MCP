@@ -57,6 +57,13 @@ public class ComposerCameraController extends AbstractCameraController {
         return !toolController.isOverrideCameraControl();
     }
 
+    /** Snapshot of the orbit pivot. Called on the render thread. */
+    public com.jme3.math.Vector3f getOrbitFocus() { return focus.clone(); }
+
+    public void setParallelProjection(boolean parallel) {
+        if (cam.isParallelProjection() != parallel) doToggleOrthoPerspMode();
+    }
+
     public Camera getCamera() {
         return cam;
     }

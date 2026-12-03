@@ -1,0 +1,50 @@
+// Rebuild only the affected upstream classes. Keep the
+// original class names, native libraries and licenses in the runtime jars.
+def libraries = [
+    [base: "jme3-core-${jmeVersion}-${jmeVersionTag}", sources: [
+        'com/jme3/font/BitmapText.java','com/jme3/font/Letters.java','com/jme3/font/LetterQuad.java',
+        'com/jme3/audio/AudioNode.java','com/jme3/audio/openal/ALAudioRenderer.java','com/jme3/anim/Joint.java','com/jme3/anim/AnimComposer.java',
+        'com/jme3/effect/shapes/EmitterMeshVertexShape.java','com/jme3/animation/EffectTrack.java','com/jme3/animation/AudioTrack.java']],
+    [base: "jme3-terrain-${jmeVersion}-${jmeVersionTag}", sources: ['com/jme3/terrain/geomipmap/TerrainPatch.java']],
+    [base: 'Minie-9.0.3', sources: ['com/jme3/bullet/objects/VehicleWheel.java','com/jme3/bullet/objects/PhysicsVehicle.java']]
+]
+def patchDirectory = file('jme3-mcp/runtime-patches')
+def jars = layout.buildDirectory.dir('mcp-runtime/jars')
+ext.sceneRuntimeJars = jars
+ext.sceneRuntimeNames = libraries.collect { "${it.base}.jar".toString() }
+tasks.register('buildSceneRuntime') {
+    inputs.files configurations.corelibs
+    inputs.dir patchDirectory
+    outputs.dir jars
+    doLast {
+        def originals = configurations.corelibs.files
+        libraries.each { lib ->
+            def binary = originals.find { it.name == lib.base + '.jar' }
+            def sources = originals.find { it.name == lib.base + '-sources.jar' }
+            if (!binary || !sources) throw new GradleException("Missing runtime or sources for ${lib.base}")
+            def work = layout.buildDirectory.dir('mcp-runtime/' + lib.base).get().asFile
+            def src = new File(work, 'src')
+            def classes = new File(work, 'classes')
+            classes.mkdirs()
+            lib.sources.each { path ->
+                def java = new File(src, path)
+                java.parentFile.mkdirs()
+                java.setText(zipTree(sources).matching { include path }.singleFile.getText('UTF-8').replace('\r\n','\n'), 'UTF-8')
+                providers.exec {
+                    workingDir src
+                    commandLine 'git', 'apply', '--no-index', new File(patchDirectory, java.name + '.patch')
+                }.result.get().assertNormalExitValue()
+            }
+            ant.javac(srcdir: src, destdir: classes, release: 17, encoding: 'UTF-8',
+                    includeantruntime: false, classpath: originals.findAll { !isSourceOrJavadoc(it.name) }.join(File.pathSeparator))
+            def jar = new File(jars.get().asFile, binary.name)
+            jar.parentFile.mkdirs()
+            ant.zip(destfile: jar, duplicate: 'fail') {
+                fileset(dir: classes)
+                zipfileset(src: binary, excludes: lib.sources.collectMany {
+                    [it.replace('.java','.class'),it.replace('.java','$*.class')]
+                }.join(','))
+            }
+        }
+    }
+}

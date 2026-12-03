@@ -1,0 +1,49 @@
+--- a/com/jme3/animation/AudioTrack.java
++++ b/com/jme3/animation/AudioTrack.java
+@@ -68,6 +68,13 @@ public class AudioTrack implements ClonableTrack {
+     private float length = 0;
+     private boolean initialized = false;
+     private boolean started = false;
++    private transient boolean previewPlayback;
++
++    /** Give the editor a stoppable channel for the duration of a preview. */
++    public void setPreviewPlayback(boolean enabled) {
++        previewPlayback = enabled;
++        started = false;
++    }
+     private boolean played = false;
+ 
+     //Animation listener to stop the sound when the animation ends or is changed
+@@ -134,7 +141,8 @@ public class AudioTrack implements ClonableTrack {
+         }
+         if (!started && time >= startOffset) {
+             started = true;
+-            audio.playInstance();
++            if (previewPlayback) audio.play();
++            else audio.playInstance();
+         }
+     }
+ 
+@@ -261,7 +269,7 @@ public class AudioTrack implements ClonableTrack {
+     public void cleanUp() {
+         TrackInfo t = (TrackInfo) audio.getUserData("TrackInfo");
+         t.getTracks().remove(this);
+-        if (!t.getTracks().isEmpty()) {
++        if (t.getTracks().isEmpty()) {
+             audio.setUserData("TrackInfo", null);
+         }
+     }
+@@ -281,8 +289,11 @@ public class AudioTrack implements ClonableTrack {
+      */
+     public void setAudio(AudioNode audio) {
+         if (this.audio != null) {
+-            TrackInfo data = (TrackInfo) audio.getUserData("TrackInfo");
+-            data.getTracks().remove(this);
++            TrackInfo data = this.audio.getUserData("TrackInfo");
++            if (data != null) {
++                data.getTracks().remove(this);
++                if (data.getTracks().isEmpty()) this.audio.setUserData("TrackInfo", null);
++            }
+         }
+         this.audio = audio;
+         setUserData(this);

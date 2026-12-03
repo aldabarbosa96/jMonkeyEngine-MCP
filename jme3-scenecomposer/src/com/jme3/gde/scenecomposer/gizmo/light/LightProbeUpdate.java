@@ -31,7 +31,10 @@
  */
 package com.jme3.gde.scenecomposer.gizmo.light;
 
-import com.jme3.bounding.BoundingSphere;
+import com.jme3.light.OrientedBoxProbeArea;
+import com.jme3.math.Quaternion;
+import com.jme3.scene.Mesh;
+import com.jme3.scene.debug.WireBox;
 import com.jme3.gde.core.sceneexplorer.nodes.JmeLightProbe;
 import com.jme3.material.Material;
 import com.jme3.renderer.RenderManager;
@@ -48,6 +51,8 @@ import com.jme3.scene.control.AbstractControl;
  */
 public class LightProbeUpdate extends AbstractControl {
     JmeLightProbe jmeProbe;
+    private Mesh sphericalMesh;
+    private Mesh boxMesh;
 
     public LightProbeUpdate(JmeLightProbe jmeProbe) {
         this.jmeProbe = jmeProbe;
@@ -63,7 +68,19 @@ public class LightProbeUpdate extends AbstractControl {
         }
         
         Geometry probeRadius = (Geometry) ((Node) getSpatial()).getChild(1);
-        probeRadius.setLocalScale(((BoundingSphere) jmeProbe.getLightProbe().getBounds()).getRadius());
+        var area = jmeProbe.getLightProbe().getArea();
+        probeRadius.getControl(com.jme3.scene.control.BillboardControl.class).setEnabled(!(area instanceof OrientedBoxProbeArea));
+        if (sphericalMesh == null) sphericalMesh = probeRadius.getMesh();
+        if (area instanceof OrientedBoxProbeArea box) {
+            if (boxMesh == null) boxMesh = new WireBox(1,1,1);
+            if (probeRadius.getMesh() != boxMesh) probeRadius.setMesh(boxMesh);
+            probeRadius.setLocalScale(box.getExtent());
+            probeRadius.setLocalRotation(box.getRotation());
+        } else {
+            if (probeRadius.getMesh() != sphericalMesh) probeRadius.setMesh(sphericalMesh);
+            probeRadius.setLocalScale(area.getRadius());
+            probeRadius.setLocalRotation(Quaternion.IDENTITY);
+        }
     }
 
     @Override
