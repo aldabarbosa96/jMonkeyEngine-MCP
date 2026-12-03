@@ -1356,7 +1356,7 @@ public final class Probe extends ModuleInstall {
         var ide=org.netbeans.api.project.ui.OpenProjects.getDefault();
         ide.open(new org.netbeans.api.project.Project[]{manager.getProject()},false);
         ide.openProjects().get(15,TimeUnit.SECONDS);
-        String project=manager.getAssetFolder().getPath(),first="Workshop.j3m",copy="Finish.j3m";
+        String project=manager.getAssetFolder().getPath(),first="Workshop.j3m",copy="WorkshopCopy.j3m";
         String unshaded="Common/MatDefs/Misc/Unshaded.j3md",lighting="Common/MatDefs/Light/Lighting.j3md";
         check(call(c,"list_material_documents",Map.of()).get("projects").toString().contains(project),"Discover material project");
         for(String invalid:List.of("../Escape.j3m","a\\b.j3m","file.txt"))
