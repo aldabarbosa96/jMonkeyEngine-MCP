@@ -53,6 +53,50 @@ public class MaterialPreviewWidget extends javax.swing.JPanel {
     private boolean init=false;
     private MaterialPreviewRenderer matRenderer;
     private boolean animationEnabled = false;
+    private com.jme3.gde.materials.DocumentPreview documentPreview;
+    private String source;
+    private MaterialPreviewRenderer.DisplayType shape = MaterialPreviewRenderer.DisplayType.Sphere;
+
+    public void showDocument(ProjectAssetManager project, String path, String text) {
+        if (documentPreview == null)
+            documentPreview = new com.jme3.gde.materials.DocumentPreview(previewLabel, project, path);
+        source = text;
+        refreshDocument(false);
+    }
+
+    private void refreshDocument(boolean tick) {
+        documentPreview.render(source, shape, togglePbrEnvButton.isSelected(), tick);
+    }
+
+    public boolean showsSource(String text) {
+        return documentPreview != null && text.equals(source);
+    }
+
+    public java.util.concurrent.CompletableFuture<java.awt.image.BufferedImage> frame() {
+        return documentPreview.frame();
+    }
+
+    public String shape() { return shape.name(); }
+    public boolean environment() { return togglePbrEnvButton.isSelected(); }
+
+    public void configure(String model, Boolean environment) {
+        if (model != null) {
+            var button = switch (MaterialPreviewRenderer.DisplayType.valueOf(model)) {
+                case Sphere -> sphereButton;
+                case Box -> cubeButton;
+                case Quad -> planeButton;
+                case Teapot -> teapotButton;
+            };
+            if (!button.isSelected()) button.doClick(0);
+        }
+        if (environment != null && environment != environment()) togglePbrEnvButton.doClick(0);
+    }
+
+    private void display(MaterialPreviewRenderer.DisplayType model) {
+        shape = model;
+        if (documentPreview != null) refreshDocument(false);
+        else if (matRenderer != null) matRenderer.switchDisplay(model);
+    }
     
     /** Creates new form MaterialPreviewWidget */
     public MaterialPreviewWidget() {
@@ -60,7 +104,8 @@ public class MaterialPreviewWidget extends javax.swing.JPanel {
     }
     
     private final Timer animationTimer = new Timer(20, (ActionEvent e) -> {
-            if (animationEnabled && matRenderer != null) {
+            if (animationEnabled && documentPreview != null) refreshDocument(true);
+            else if (animationEnabled && matRenderer != null) {
                 matRenderer.refreshOnly();
             }
         });
@@ -83,6 +128,12 @@ public class MaterialPreviewWidget extends javax.swing.JPanel {
         previewLabel.setIcon(null);
     }
 
+    /** Display a resolved material, including edits that have not been saved. */
+    public void showMaterial(com.jme3.material.Material material) {
+        if (!init) initWidget();
+        matRenderer.showMaterial(material);
+    }
+
     public void sceneOpened(SceneRequest request) {
     }
 
@@ -91,7 +142,8 @@ public class MaterialPreviewWidget extends javax.swing.JPanel {
 
     public void cleanUp(){
          animationTimer.stop();
-         matRenderer.cleanUp();
+         if (documentPreview != null) { documentPreview.close(); documentPreview = null; }
+         if (matRenderer != null) matRenderer.cleanUp();
     }
     
     /**
@@ -267,24 +319,25 @@ public class MaterialPreviewWidget extends javax.swing.JPanel {
     }// </editor-fold>//GEN-END:initComponents
 
 private void sphereButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_sphereButtonActionPerformed
-    matRenderer.switchDisplay(MaterialPreviewRenderer.DisplayType.Sphere);
+    display(MaterialPreviewRenderer.DisplayType.Sphere);
 }//GEN-LAST:event_sphereButtonActionPerformed
 
 private void cubeButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_cubeButtonActionPerformed
-    matRenderer.switchDisplay(MaterialPreviewRenderer.DisplayType.Box);
+    display(MaterialPreviewRenderer.DisplayType.Box);
 }//GEN-LAST:event_cubeButtonActionPerformed
 
 private void planeButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_planeButtonActionPerformed
-    matRenderer.switchDisplay(MaterialPreviewRenderer.DisplayType.Quad);
+    display(MaterialPreviewRenderer.DisplayType.Quad);
 }//GEN-LAST:event_planeButtonActionPerformed
 
     private void togglePbrEnvButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_togglePbrEnvButtonActionPerformed
+        if (documentPreview != null) { refreshDocument(false); return; }
         SceneApplication.getApplication().enablePreviewLighting(togglePbrEnvButton.isSelected());
         matRenderer.refreshOnly();
     }//GEN-LAST:event_togglePbrEnvButtonActionPerformed
 
     private void teapotButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_teapotButtonActionPerformed
-        matRenderer.switchDisplay(MaterialPreviewRenderer.DisplayType.Teapot);
+        display(MaterialPreviewRenderer.DisplayType.Teapot);
     }//GEN-LAST:event_teapotButtonActionPerformed
 
     // Variables declaration - do not modify//GEN-BEGIN:variables

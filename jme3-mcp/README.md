@@ -1,6 +1,6 @@
 # jme3-mcp
 
-Servidor MCP integrado en jMonkeyEngine SDK. Un cliente conectado puede editar la escena abierta en Scene Composer, y consultar el terreno abierto en Terrain Editor. El MCP abre y crea archivos `.j3o` de proyecto. Una raíz `Node` admite edición de jerarquía. En un `.j3o` con raíz `Geometry` se pueden editar las propiedades de la geometría persistente. Cada edición de escena aparece en el historial compartido del editor.
+Servidor MCP integrado en jMonkeyEngine SDK. Un cliente conectado puede editar la escena abierta en Scene Composer, consultar materiales y editar sus colores y parámetros escalares en Material Editor y consultar el terreno abierto en Terrain Editor. El MCP abre y crea archivos `.j3o` de proyecto. Una raíz `Node` admite edición de jerarquía. En un `.j3o` con raíz `Geometry` se pueden editar las propiedades de la geometría persistente. Cada edición de escena aparece en el historial compartido del editor.
 
 ## Compilar y ejecutar
 
@@ -29,9 +29,9 @@ En el primer arranque, el SDK pide una carpeta donde almacenar proyectos. Elige 
 
 ## Instalar el NBM en otro SDK compatible
 
-Para obtener un ZIP con los plugins y las guías, ejecuta `.\gradlew.bat mcpDistribution` desde la raíz y extrae el archivo de `build/distributions`. Los NBM del ZIP están en `plugins/`. La [matriz de aceptación](ACCEPTANCE.md) incluye las pruebas de instalación, clientes, escala y actualización.
+Para obtener un ZIP con los seis plugins y las guías, ejecuta `.\gradlew.bat mcpDistribution` desde la raíz y extrae el archivo de `build/distributions`. Los NBM del ZIP están en `plugins/`. La [matriz de aceptación](ACCEPTANCE.md) incluye las pruebas de instalación, clientes, escala y actualización.
 
-Ejecuta `.\gradlew.bat mcpNbm` desde la raíz. En **Tools → Plugins → Downloaded → Add Plugins**, selecciona juntos `jme3-core-baselibs/build/com-jme3-gde-core-baselibs.nbm`, `jme3-core/build/com-jme3-gde-core.nbm`, `jme3-mcp/build/com-jme3-gde-mcp.nbm` y `jme3-scenecomposer/build/com-jme3-gde-scenecomposer.nbm`, y pulsa **Install**. Instala los módulos de la misma compilación para disponer de los controles del visor. Para generar mallas de navegación, instala también `jme3-navmesh-gen/build/com-jme3-gde-nmgen.nbm` de la misma compilación. Reinicia el SDK desde un entorno que contenga `JME_MCP_TOKEN`. La revisión probada usa módulos core y Scene Composer 3.10.0 y JDK 25.
+Ejecuta `.\gradlew.bat mcpNbm` desde la raíz. En **Tools → Plugins → Downloaded → Add Plugins**, selecciona juntos `jme3-core-baselibs/build/com-jme3-gde-core-baselibs.nbm`, `jme3-core/build/com-jme3-gde-core.nbm`, `jme3-mcp/build/com-jme3-gde-mcp.nbm`, `jme3-materialeditor/build/com-jme3-gde-materials.nbm` y `jme3-scenecomposer/build/com-jme3-gde-scenecomposer.nbm`, y pulsa **Install**. Instala los módulos de la misma compilación para disponer de los controles del visor y del documento de material. Para generar mallas de navegación, instala también `jme3-navmesh-gen/build/com-jme3-gde-nmgen.nbm` de la misma compilación. Reinicia el SDK desde un entorno que contenga `JME_MCP_TOKEN`. La revisión probada usa módulos core y Scene Composer 3.10.0 y JDK 25.
 
 ### Escenas con ruedas o BitmapText
 
@@ -84,11 +84,31 @@ Las llamadas existentes conservan su formato. Para una edición que el cliente p
 
 Un puerto ocupado queda registrado en el log del SDK y el módulo reintenta cada cinco segundos. Para elegir otro puerto, inicia el SDK con la propiedad JVM `-Djme.mcp.port=8766` y actualiza la URL en el cliente. Un token inválido requiere corregir el entorno y reiniciar el SDK.
 
+## Flujo completo del Material Editor
+
+Las herramientas de la versión r13 permiten editar el texto, aplicar lotes atómicos con revisión, manejar el historial nativo, cambiar de vista y almacenar imágenes PNG de proyecto. La matriz incluye los nombres de las herramientas, sus límites y las pruebas de aceptación. [Cobertura del Material Editor](MATERIAL_EDITOR.md)
+
 ## Herramientas
 
 | Herramienta | Argumentos de ejemplo | Resultado |
 | --- | --- | --- |
 | `get_active_terrain` | `{}` | Asset, nombre, tamaño en muestras por lado, definición del material y capas con índice, textura difusa, mapa normal y escala. Abre el .j3o con **Edit Terrain**. Se consulta el primer terreno del árbol, como en el editor. Las capas corresponden a los slots DiffuseMap/NormalMap de TerrainLighting. |
+| `get_active_material` | `{}` | Ruta del asset, nombre, definición, indicador de cambios pendientes y parámetros con tipos jME y valores efectivos. Activa la pestaña del Material Editor antes de consultar. |
+| `set_material_color` | `{"parameter":"Color","rgba":[0,1,0,1]}` | Cambia un parámetro declarado como Color en el .j3md. Cada componente RGBA admite valores de 0 a 1. Actualiza la vista previa y permite deshacer y rehacer desde el editor. |
+| `set_material_scalar` | `{"parameter":"Shininess","value":32}` | Edita un `Float`, `Int` o `Boolean` declarado en el `.j3md` del material activo. Usa valores JSON numéricos o booleanos. Comparte vista previa, historial y modo de guardado con el editor. |
+| `set_material_render_state` | `{"Wireframe":false,"DepthWrite":true,"DepthTest":true,"ColorWrite":true,"FaceCull":"Back","Blend":"Alpha","PolyOffset":[1,2]}` | Edita los campos indicados en una sola operación reversible. Consulta los siete valores en `get_active_material.renderState`. El orden del desplazamiento es factor, unidades. |
+| `get_material_preview` / `set_material_preview` | `{}` / `{"shape":"Teapot","pbr":true,"animation":false}` | Lee o cambia los controles de la pestaña activa. Las formas disponibles son `Sphere`, `Box`, `Quad` y `Teapot`. |
+| `capture_material_preview` | `{}` | Devuelve la miniatura del panel en PNG. Si falla la carga del shader, la captura comunica el error. |
+| `list_material_textures` | `{}` | Enumera las texturas del proyecto del material activo mediante el índice nativo. |
+| `set_material_texture` | `{"parameter":"NormalMap","asset":"Textures/Normal.png","flipY":true,"wrap":{"S":"Repeat","T":"EdgeClamp"},"minFilter":"Trilinear","magFilter":"Nearest"}` | Asigna un recurso existente y reemplaza las opciones del muestreador. Las opciones omitidas toman los valores del cargador. `repeat` aplica repetición global y es alternativo a `wrap` por eje. Para retirar el mapa usa `reset_material_parameter`. |
+| `set_material_vector` | `{"parameter":"HSVOffset","value":[-0.1,0.2,0.125]}` | Escribe los componentes finitos de un Vector2, Vector3 o Vector4 declarado en el .j3md. Los colores tienen su herramienta RGBA. |
+| `list_material_documents` | `{}` | Enumera proyectos, claves de materiales y definiciones, pestañas abiertas, documento enfocado y cambios pendientes. |
+| `create_material` / `open_material` | `{"project":"<project>","asset":"Materials/Metal.j3m","definition":"Common/MatDefs/Light/Lighting.j3md"}` | Usa el identificador de proyecto devuelto por la lista. La creación admite nombre opcional y exige una carpeta existente. Al abrir solo hacen falta proyecto y asset. |
+| `save_material` / `save_material_as` | `{}` / `{"asset":"Materials/Copia.j3m"}` | Guarda con el editor o abre una copia nueva del búfer actual. El original conserva su pestaña y sus cambios pendientes. |
+| `close_material` | `{"onModified":"save"}` | Admite `save`, `discard` y `cancel`. El valor predeterminado protege los borradores. |
+| `rename_material` | `{"name":"Metal cepillado"}` | Cambia el nombre interno del material; la ruta del asset se conserva. |
+| `change_material_definition` | `{"definition":"Common/MatDefs/Light/Lighting.j3md"}` | Conserva los parámetros explícitos compatibles. Si alguno falta o cambia de tipo, devuelve sus nombres. `onIncompatible:"drop"` permite quitarlos en una edición reversible. |
+| `reset_material_parameter` | `{"parameter":"Shininess"}` | Elimina la asignación explícita. `get_active_material` devuelve `explicit`, `default` y el valor efectivo por parámetro. |
 | `get_viewport` | `{}` | Cámara, dirección y centro de órbita, proyección, planos de recorte, cursor mundial y estado de la barra de herramientas. El FOV vertical se expresa en grados y solo se devuelve en perspectiva. |
 | `set_scene_cursor` | `{"toSelection":true}` o `{"position":[2,0,3]}` | Sitúa el cursor en el objeto seleccionado o en coordenadas mundiales. Actualiza el centro de órbita como al colocar el cursor en el visor. |
 | `set_viewport_camera` | `{"position":[4,3,6],"lookAt":[0,1,0],"projection":"perspective","fov":55,"near":0.1,"far":500}` | Controla la cámara del editor. Admite también proyección orthographic o una vista nativa en una llamada separada, por ejemplo {"view":"top"}. Vistas: front, back, left, right, top, bottom. |
@@ -139,6 +159,8 @@ Un puerto ocupado queda registrado en el log del SDK y el módulo reintenta cada
 | `take_screenshot` | `{}` | Contenido MCP de imagen PNG del visor. Mantén el visor visible. |
 | `save_scene` | `{}` | Nombre del archivo guardado con el escritor del editor. |
 
+En cada parámetro de textura, `get_active_material` expone la clave, el tipo, la inversión vertical, los filtros y los modos de cada eje. `projectFilePresent` indica si la clave existe en la carpeta de assets del proyecto. Un recurso de una biblioteca puede resolverse aunque este campo sea falso. La escritura comprueba que el archivo se carga con el tipo requerido antes de cambiar el documento.
+
 ### Construcción y manejo de escenas
 
 | Herramientas | Uso |
@@ -180,7 +202,9 @@ Los IDs se mantienen mientras el objeto vive en la sesión. Después de reabrir 
 
 El [inventario de Scene Composer](SCENE_COMPOSER.md) relaciona las acciones del SDK con las herramientas MCP. Incluye los dos modos de visor, la escena de aceptación y los resultados de compatibilidad. El parámetro `-Viewport panel` o `-Viewport canvas` selecciona el visor en el perfil temporal de la regresión.
 
-Para ejecutar la regresión gráfica en Windows, compila la suite con `buildSdk` y ejecuta `pwsh -File jme3-mcp/test/editor/run.ps1` desde una terminal con `JAVA_HOME` apuntando al JDK 25. La prueba abre el SDK con un perfil y credencial de prueba, comprueba creación, transformación, deshacer/rehacer, guardado y reapertura de una escena. También abre un terreno con la acción nativa del SDK y compara su identidad y sus capas con los datos del proyecto de prueba. Cierra el SDK al terminar. El informe queda en `jme3-mcp/build/regression/<ejecución>/regression.log`.
+Para ejecutar la regresión gráfica en Windows, compila la suite con `buildSdk` y ejecuta `pwsh -File jme3-mcp/test/editor/run.ps1` desde una terminal con `JAVA_HOME` apuntando al JDK 25. La prueba abre el SDK con un perfil y credencial de prueba, comprueba creación, transformación, deshacer/rehacer, guardado y reapertura de una escena, y verifica el cambio de color del material en la vista previa y en disco. También abre un terreno con la acción nativa del SDK y compara su identidad y sus capas con los datos del proyecto de prueba. Cierra el SDK al terminar. El informe queda en `jme3-mcp/build/regression/<ejecución>/regression.log`.
+
+En la suite compilada desde este árbol, `get_active_material` lee el texto visible del editor (`source: "editor"`), incluso con **save immediately** desactivado. Los valores se devuelven en la representación textual de jME o como `null` para parámetros sin valor. Con **save immediately** activado, editar, deshacer y rehacer escriben el archivo. Con la opción desactivada, guarda desde el editor para persistir el resultado. Un error de análisis del material se comunica como error de herramienta.
 
 Con el servidor en ejecución y la misma credencial en la terminal, `py -3 jme3-mcp/test/test_transport.py` en Windows o `python3 jme3-mcp/test/test_transport.py` en Linux y macOS verifica la autenticación, el origen, la negociación del protocolo y el catálogo. Puedes ejecutar esta prueba antes de abrir un proyecto.
 

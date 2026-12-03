@@ -87,89 +87,94 @@ public class EditableMaterialFile {
      * loads the data from the material and matdef files
      */
     public void read() {
+        try {
+            read(material.asLines());
+        } catch (IOException ex) {
+            Exceptions.printStackTrace(ex);
+        }
+    }
+
+    /** Refresh property widgets from the current, possibly unsaved editor text. */
+    public void read(List<String> sourceLines) {
         prepareAdditionalStates();
         materialParameters.clear();
         int level = 0;
         boolean params = false;
         boolean states = false;
-        try {
-            //scan material text
-            for (String line : material.asLines()) {
-                //trim line incl comments
-                line = MaterialUtils.trimLine(line);
-                //find and load matdef file
-                if (line.startsWith("Material ") || line.startsWith("Material\t") && level == 0) {
-                    parseMaterialProperties(line);
+        //scan material text
+        for (String line : sourceLines) {
+            //trim line incl comments
+            line = MaterialUtils.trimLine(line);
+            //find and load matdef file
+            if (line.startsWith("Material ") || line.startsWith("Material\t") && level == 0) {
+                parseMaterialProperties(line);
+            }
+            //start parsing material parameters
+            if (line.startsWith("MaterialParameters ") || line.startsWith("MaterialParameters\t") || line.startsWith("MaterialParameters{") && level == 1) {
+                params = true;
+            }
+            //start parsing renderstates
+            if (line.startsWith("AdditionalRenderState ") || line.startsWith("AdditionalRenderState\t") || line.startsWith("AdditionalRenderState{") && level == 1) {
+                states = true;
+            }
+            //up a level
+            if (line.contains("{")) {
+                level++;
+            }
+            //down a level, stop processing parameters/states
+            if (line.contains("}")) {
+                level--;
+                if (params) {
+                    params = false;
                 }
-                //start parsing material parameters
-                if (line.startsWith("MaterialParameters ") || line.startsWith("MaterialParameters\t") || line.startsWith("MaterialParameters{") && level == 1) {
-                    params = true;
+                if (states) {
+                    states = false;
                 }
-                //start parsing renderstates
-                if (line.startsWith("AdditionalRenderState ") || line.startsWith("AdditionalRenderState\t") || line.startsWith("AdditionalRenderState{") && level == 1) {
-                    states = true;
-                }
-                //up a level
-                if (line.contains("{")) {
-                    level++;
-                }
-                //down a level, stop processing parameters/states
-                if (line.contains("}")) {
-                    level--;
-                    if (params) {
-                        params = false;
+            }
+            //try reading parameter
+            if (level == 2 && params) {
+                int colonIdx = line.indexOf(":");
+                if (colonIdx != -1) {
+                    String[] lines = line.split(":");
+                    MaterialProperty prop = new MaterialProperty();
+                    prop.setName(lines[0].trim());
+                    if (lines.length > 1) {
+                        prop.setValue(lines[lines.length - 1].trim());
                     }
-                    if (states) {
-                        states = false;
-                    }
+                    materialParameters.put(prop.getName(), prop);
                 }
-                //try reading parameter
-                if (level == 2 && params) {
-                    int colonIdx = line.indexOf(":");
-                    if (colonIdx != -1) {
-                        String[] lines = line.split(":");
-                        MaterialProperty prop = new MaterialProperty();
-                        prop.setName(lines[0].trim());
-                        if (lines.length > 1) {
-                            prop.setValue(lines[lines.length - 1].trim());
-                        }
-                        materialParameters.put(prop.getName(), prop);
-                    }
+            }
+            //try reading state
+            if (level == 2 && states) {
+                String[] lines = null;
+                int colonIdx = line.indexOf(" ");
+                if (colonIdx != -1) {
+                    lines = line.split(" ");
                 }
-                //try reading state
-                if (level == 2 && states) {
-                    String[] lines = null;
-                    int colonIdx = line.indexOf(" ");
-                    if (colonIdx != -1) {
-                        lines = line.split(" ");
-                    }
-                    colonIdx = line.indexOf("\t");
-                    if (colonIdx != -1) {
-                        lines = line.split("\t");
-                    }
-                    if (lines != null) {
-                        MaterialProperty prop = new MaterialProperty();
-                        final String propName = lines[0].trim();
-                        prop.setName(propName);
-                        if (additionalRenderStates.get(propName) != null) {
+                colonIdx = line.indexOf("\t");
+                if (colonIdx != -1) {
+                    lines = line.split("\t");
+                }
+                if (lines != null) {
+                    MaterialProperty prop = new MaterialProperty();
+                    final String propName = lines[0].trim();
+                    prop.setName(propName);
+                    if (additionalRenderStates.get(propName) != null) {
 
-                            prop.setType(additionalRenderStates.get(propName).getType());
-                            if (lines.length > 1) {
-                                String value = "";
-                                for (int i = 1; i < lines.length; i++) {
-                                    value += " " + lines[i];
-                                }
-                                prop.setValue(value.trim());
+                        prop.setType(additionalRenderStates.get(propName).getType());
+                        if (lines.length > 1) {
+                            String value = "";
+                            for (int i = 1; i < lines.length; i++) {
+                                value += " " + lines[i];
                             }
-                            additionalRenderStates.put(prop.getName(), prop);
+                            prop.setValue(value.trim());
                         }
+                        additionalRenderStates.put(prop.getName(), prop);
                     }
                 }
             }
-            checkWithMatDef();
-        } catch (IOException ex) {
-            Exceptions.printStackTrace(ex);
         }
+        checkWithMatDef();
     }
 
     /**
@@ -202,14 +207,9 @@ public class EditableMaterialFile {
             fs = FileUtil.createMemoryFileSystem();
             matDef = fs.getRoot().createData(name, "j3md");
             try ( OutputStream out = matDef.getOutputStream()) {
-                InputStream in = manager.getResourceAsStream(getMatDefName());
-                if (in != null) {
-                    int input = in.read();
-                    while (input != -1) {
-                        out.write(input);
-                        input = in.read();
-                    }
-                    in.close();
+                var info = manager.locateAsset(new com.jme3.asset.AssetKey<>(getMatDefName()));
+                try (InputStream in = info == null ? manager.getResourceAsStream(getMatDefName()) : info.openStream()) {
+                    if (in != null) in.transferTo(out);
                 }
             }
         } catch (IOException ex) {
@@ -290,12 +290,21 @@ public class EditableMaterialFile {
      * @return
      */
     public String getUpdatedContent() {
+        try {
+            return getUpdatedContent(material.asLines());
+        } catch (IOException ex) {
+            Exceptions.printStackTrace(ex);
+            return "";
+        }
+    }
+
+    public String getUpdatedContent(List<String> matLines) {
         boolean params = false;
         boolean states = false;
         boolean addedstates = false;
         int level = 0;
         try {
-            List<String> matLines = material.asLines();
+
             StringWriter out = new StringWriter();
             List<String> setValues = new LinkedList<>();
             List<String> setStates = new LinkedList<>();
@@ -484,7 +493,7 @@ public class EditableMaterialFile {
         additionalRenderStates.put("ColorWrite", new MaterialProperty("OnOff", "ColorWrite", mat.getAdditionalRenderState().isColorWrite() ? "On" : "Off"));
         additionalRenderStates.put("FaceCull", new MaterialProperty("FaceCullMode", "FaceCull", mat.getAdditionalRenderState().getFaceCullMode().name()));
         additionalRenderStates.put("Blend", new MaterialProperty("BlendMode", "Blend", mat.getAdditionalRenderState().getBlendMode().name()));
-        additionalRenderStates.put("PolyOffset", new MaterialProperty("Float,Float", "PolyOffset", mat.getAdditionalRenderState().getPolyOffsetUnits() + " " + mat.getAdditionalRenderState().getPolyOffsetFactor()));
+        additionalRenderStates.put("PolyOffset", new MaterialProperty("Float,Float", "PolyOffset", mat.getAdditionalRenderState().getPolyOffsetFactor() + " " + mat.getAdditionalRenderState().getPolyOffsetUnits()));
         checkWithMatDef();
         setAsText(getUpdatedContent());
     }

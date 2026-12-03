@@ -22,7 +22,7 @@ import java.awt.Component;
 import java.awt.dnd.DropTarget;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ScheduledThreadPoolExecutor;
+
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -34,6 +34,8 @@ import java.util.logging.Logger;
  */
 public class TexturePanel extends MaterialPropertyWidget implements TextureDropTarget{
 
+    private static final java.util.regex.Pattern QUOTED =
+            java.util.regex.Pattern.compile("(?:^|\\s)([\"'])(.*?)\\1(?=\\s|$)");
     private final String REPEAT = "Repeat";
     private final String FLIP = "Flip";
     private final String EMPTY = "";
@@ -45,7 +47,7 @@ public class TexturePanel extends MaterialPropertyWidget implements TextureDropT
     protected String textureName = null; // always enclosed with ""
     protected String extraProperties = ""; // in case the source file has extra properties on texture
     private TexturePreview texPreview;
-    private final ScheduledThreadPoolExecutor exec = new ScheduledThreadPoolExecutor(1);
+    private boolean disposed;
 
     /**
      * Used by tests
@@ -66,30 +68,23 @@ public class TexturePanel extends MaterialPropertyWidget implements TextureDropT
     }
     
     private void displayPreview() {
-        if (!EMPTY.equals(textureName)) {
-            exec.execute(() -> {
-                try {
-                    if (texPreview == null) {
-                        texPreview = new TexturePreview(manager);
-                    }
-                    texPreview.requestPreview(extractTextureName(textureName), "", 80, 25, texturePreview, null);
-                } catch (AssetNotFoundException a) {
-                    Logger.getLogger(MaterialEditorTopComponent.class.getName()).log(Level.WARNING, "Could not load texture {0}", textureName);
-                }
-            });
+        if (manager == null || disposed) return;
+        String asset = extractTextureName(textureName);
+        if (asset.isEmpty()) return;
+        try {
+            if (texPreview == null) texPreview = new TexturePreview(manager);
+            // The native preview queues texture loading and rendering on SceneApplication.
+            texPreview.requestPreview(asset, "", 80, 25, texturePreview, null);
+        } catch (AssetNotFoundException ex) {
+            Logger.getLogger(MaterialEditorTopComponent.class.getName()).log(Level.WARNING, "Could not load texture {0}", asset);
         }
     }
 
     // visible for tests
     protected String extractTextureName(final String property) {
-        final String[] textureNameComponents = property.split("\"");
-        final int length = textureNameComponents.length;
-        if(property.endsWith("\"") || length == 1) {
-            // texture name is last in property, or it's empty
-            return textureNameComponents[length - 1].trim();
-        }
-        // has extra properties after name, return segment second to last
-        return textureNameComponents[length - 2].trim();
+        var quoted = QUOTED.matcher(property);
+        if (quoted.find()) return quoted.group(2);
+        return property.trim().replaceFirst("^(?:(?:Flip|Repeat|Min\\w+|Mag\\w+|Wrap\\w+)\\s+)+", "");
     }
 
     // visible for tests
@@ -101,8 +96,8 @@ public class TexturePanel extends MaterialPropertyWidget implements TextureDropT
         if (repeat) {
             segments.add(REPEAT);
         }
+        if (!extraProperties.isBlank()) segments.add(extraProperties);
         segments.add(textureName);
-        segments.add(extraProperties);
         property.setValue(String.join(" ", segments).trim());
         texturePreview.setToolTipText(property.getValue());
     }
@@ -303,16 +298,16 @@ public class TexturePanel extends MaterialPropertyWidget implements TextureDropT
     protected void readProperty() {
         java.awt.EventQueue.invokeLater(() -> {
             String prop = property.getValue().trim();
-            if (prop.contains(FLIP)) {
-                flip = true;
-                prop = prop.replace(FLIP, EMPTY).trim();
-            }
-            if (prop.contains(REPEAT)) {
-                repeat = true;
-                prop = prop.replace(REPEAT, EMPTY).trim();
-            }
-            textureName = "\"" + extractTextureName(prop) + "\"";
-            extraProperties = prop.replace(textureName, "").trim();
+            String asset = extractTextureName(prop);
+            textureName = "\"" + asset + "\"";
+            String options;
+            var quoted = QUOTED.matcher(prop);
+            if (quoted.find()) options = (prop.substring(0, quoted.start()) + " " + prop.substring(quoted.end())).trim();
+            else options = prop.substring(0, Math.max(0, prop.length() - asset.length())).trim();
+            var tokens = new ArrayList<>(List.of(options.split("\\s+")));
+            flip = tokens.remove(FLIP);
+            repeat = tokens.remove(REPEAT);
+            extraProperties = String.join(" ", tokens).trim();
             
 
             jLabel1.setText(property.getName());
@@ -329,7 +324,7 @@ public class TexturePanel extends MaterialPropertyWidget implements TextureDropT
         if (texPreview != null) {
             texPreview.cleanUp();
         }
-        exec.shutdownNow();
+        disposed = true;
     }
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JButton jButton2;

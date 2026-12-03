@@ -1,4 +1,4 @@
-param([ValidateSet('panel','canvas')][string]$Viewport = 'panel', [switch]$SceneComposerOnly, [switch]$MediaOnly, [switch]$ProcessingOnly, [switch]$WithoutNavigation, [switch]$ReliabilityOnly, [switch]$Packaged, [switch]$ClientAcceptance, [string]$UpdateFrom, [switch]$OccupiedPort)
+param([ValidateSet('panel','canvas')][string]$Viewport = 'panel', [switch]$SceneComposerOnly, [switch]$MediaOnly, [switch]$ProcessingOnly, [switch]$WithoutNavigation, [switch]$ReliabilityOnly, [switch]$Packaged, [switch]$ClientAcceptance, [string]$UpdateFrom, [switch]$OccupiedPort, [switch]$MaterialOnly, [switch]$MaterialDocumentsOnly, [switch]$MaterialMapsOnly)
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'Use PowerShell 7 or later.' }
 $root = (Resolve-Path "$PSScriptRoot/../../..").Path
@@ -48,7 +48,7 @@ $manifest += Get-ChildItem "$modules/ext/qa-mcp" -Name | ForEach-Object { "  ext
 $paths = @('build/cluster/modules', 'netbeans/platform/core', 'netbeans/platform/lib',
     'netbeans/platform/modules', 'netbeans/ide/modules', 'jme3-core-baselibs/release/modules/ext')
 $cp = @(foreach ($path in $paths) { "$root/$path/*" }) + "$modules/ext/qa-mcp/*"
-& "$jdk/javac" -proc:none -cp ($cp -join ';') -d $classes "$PSScriptRoot/Probe.java" "$PSScriptRoot/ProcessingProbe.java" "$PSScriptRoot/ConstructionProbe.java" "$PSScriptRoot/FixtureProjectFactory.java" "$PSScriptRoot/ReliabilityProbe.java" "$PSScriptRoot/DistributionProbe.java"
+& "$jdk/javac" -proc:none -cp ($cp -join ';') -d $classes "$PSScriptRoot/Probe.java" "$PSScriptRoot/ProcessingProbe.java" "$PSScriptRoot/ConstructionProbe.java" "$PSScriptRoot/FixtureProjectFactory.java" "$PSScriptRoot/ReliabilityProbe.java" "$PSScriptRoot/MaterialWorkflowProbe.java" "$PSScriptRoot/DistributionProbe.java"
 if ($LASTEXITCODE) { throw 'Failed to compile the test module.' }
 New-Item -ItemType Directory -Force "$classes/META-INF/services" | Out-Null
 'qa.FixtureProjectFactory' | Set-Content "$classes/META-INF/services/org.netbeans.spi.project.ProjectFactory" -Encoding ascii
@@ -65,9 +65,13 @@ $listener.Start()
 $port=$listener.LocalEndpoint.Port
 $launcher.ArgumentList.Add("-J-Djme.mcp.port=$port")
 if(!$OccupiedPort){$listener.Stop()}
+if($MaterialMapsOnly){$launcher.ArgumentList.Add('-J-Djme.qa.materialMapsOnly=true')}
+if($MaterialDocumentsOnly){$launcher.ArgumentList.Add('-J-Djme.qa.materialDocumentsOnly=true')}
+if($MaterialOnly){$launcher.ArgumentList.Add('-J-Djme.qa.materialOnly=true')}
 if($ReliabilityOnly){$launcher.ArgumentList.Add('-J-Djme.qa.reliabilityOnly=true')}
 if($ClientAcceptance){$launcher.ArgumentList.Add('-J-Djme.qa.clients=true')}
 if($UpdateFrom){
+    if($previousPlugins){$launcher.ArgumentList.Add("-J-Djme.qa.materialUpdate=$((Resolve-Path "$root/jme3-materialeditor/build/com-jme3-gde-materials.nbm").Path)")}
     $launcher.ArgumentList.Add("-J-Djme.qa.previous=$((Resolve-Path -LiteralPath $UpdateFrom).Path)")
     $launcher.ArgumentList.Add("-J-Djme.qa.current=$((Resolve-Path "$root/jme3-mcp/build/com-jme3-gde-mcp.nbm").Path)")
 }
@@ -114,7 +118,7 @@ try {
     }
     $report = @(Get-Content "$run/regression.log")
     $report
-    $expected = if ($UpdateFrom) { 'PASS DISTRIBUTION' } elseif ($ReliabilityOnly) { 'PASS RELIABILITY' } elseif ($ProcessingOnly) { 'PASS PROCESSING' } elseif ($MediaOnly) { 'PASS MEDIA AND ANIMATION' } elseif ($SceneComposerOnly) { 'PASS SCENE COMPOSER' } else { 'PASS ALL' }
+    $expected = if ($MaterialMapsOnly) { 'PASS MATERIAL MAPS' } elseif ($MaterialDocumentsOnly) { 'PASS MATERIAL DOCUMENTS' } elseif ($MaterialOnly) { 'PASS MATERIAL EDITOR' } elseif ($UpdateFrom) { 'PASS DISTRIBUTION' } elseif ($ReliabilityOnly) { 'PASS RELIABILITY' } elseif ($ProcessingOnly) { 'PASS PROCESSING' } elseif ($MediaOnly) { 'PASS MEDIA AND ANIMATION' } elseif ($SceneComposerOnly) { 'PASS SCENE COMPOSER' } else { 'PASS ALL' }
     if ($report[-1] -ne $expected -or $process.ExitCode -ne 0) { throw "Editor regression failed. See $run" }
 } finally {
     $listener.Stop()

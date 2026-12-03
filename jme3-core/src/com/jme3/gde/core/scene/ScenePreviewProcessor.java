@@ -57,7 +57,18 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  */
 public class ScenePreviewProcessor implements SceneProcessor {
 
-    private static int width = 120, height = 120;
+    private final RenderManager renderManager;
+    private final java.util.function.Consumer<PreviewRequest> finished;
+    private int width = 120, height = 120;
+
+    public ScenePreviewProcessor() {
+        this(SceneApplication.getApplication().getRenderManager(), SceneApplication.getApplication()::notifyPreview);
+    }
+
+    public ScenePreviewProcessor(RenderManager renderManager, java.util.function.Consumer<PreviewRequest> finished) {
+        this.renderManager = renderManager;
+        this.finished = finished;
+    }
     private ByteBuffer cpuBuf = BufferUtils.createByteBuffer(width * height * 4);
     private byte[] cpuArray = new byte[width * height * 4];
     protected Node previewNode = new Node("Preview Node");
@@ -87,7 +98,7 @@ public class ScenePreviewProcessor implements SceneProcessor {
 
         // create a pre-view. a view that is rendered before the main view
         if (offView == null) {
-            offView = SceneApplication.getApplication().getRenderManager().createPreView("Offscreen View", offCamera);
+            offView = renderManager.createPreView("Offscreen View", offCamera);
             ColorRGBA color = new ColorRGBA();
             color.setAsSrgb(0.25f, 0.25f, 0.25f, 1.0f);
             offView.setBackgroundColor(color);
@@ -107,6 +118,7 @@ public class ScenePreviewProcessor implements SceneProcessor {
         cpuArray = new byte[width * height * 4];
 
         // create offscreen framebuffer        
+        if (offBuffer != null) offBuffer.dispose();
         offBuffer = new FrameBuffer(width, height, 0);
 
         //setup framebuffer's cam
@@ -178,7 +190,7 @@ public class ScenePreviewProcessor implements SceneProcessor {
     public void postFrame(FrameBuffer fb) {
         if (currentPreviewRequest != null) {
             cpuBuf.clear();
-            SceneApplication.getApplication().getRenderer().readFrameBufferWithFormat(offBuffer, cpuBuf, Format.BGRA8);
+            renderManager.getRenderer().readFrameBufferWithFormat(offBuffer, cpuBuf, Format.BGRA8);
 
             // copy native memory to java memory
             cpuBuf.clear();
@@ -206,7 +218,7 @@ public class ScenePreviewProcessor implements SceneProcessor {
 
             currentPreviewRequest.setImage(image);
             previewNode.detachAllChildren();
-            SceneApplication.getApplication().notifyPreview(currentPreviewRequest);
+            finished.accept(currentPreviewRequest);
             currentPreviewRequest = null;
         }
     }

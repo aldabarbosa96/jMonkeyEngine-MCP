@@ -29,6 +29,53 @@ final class ToolCatalog {
                         "options",Map.of("type","object")),"id","operation","phase");
         add(server, (name, args) -> TerrainInspector.inspect(), "get_active_terrain",
                 "Read the active Terrain Editor terrain and its diffuse and normal texture layers.", Map.of());
+        add(server,MaterialRender::edit,"set_material_render_state","Edit additional render states together. PolyOffset is [factor, units].",MaterialRender.STATES);
+        add(server,MaterialRender::preview,"get_material_preview","Read the active material preview controls.",Map.of());
+        add(server,MaterialRender::preview,"set_material_preview","Select the preview model, PBR environment and continuous animation.",
+                Map.of("shape",Map.of("enum",MaterialRender.SHAPES),"pbr",MaterialRender.FLAG,"animation",MaterialRender.FLAG));
+        add(server,MaterialRender::preview,"capture_material_preview","Return the rendered native material thumbnail as PNG.",Map.of());
+        var guard=Map.<String,Object>of("revision",STRING);
+        for(String tool:List.of("get_material_source","get_material_history"))
+            add(server,MaterialWorkflow::controls,tool,"Inspect the focused material buffer, revision and native history.",Map.of());
+        for(String tool:List.of("undo_material","redo_material"))
+            add(server,MaterialWorkflow::controls,tool,"Navigate native material history at the supplied revision.",guard,"revision");
+        add(server,MaterialWorkflow::controls,"set_material_editor_options","Select the native editor tab and immediate-save mode.",
+                Map.of("revision",STRING,"view",Map.of("enum",List.of("design","source")),"saveImmediate",MaterialRender.FLAG),"revision");
+        add(server,MaterialWorkflow::edit,"replace_material_source","Validate and replace the active .j3m buffer as one undoable edit.",
+                Map.of("revision",STRING,"text",STRING),"revision","text");
+        add(server,MaterialWorkflow::edit,"material_batch","Apply ordered unique text replacements to one draft as one validated edit.",
+                Map.of("revision",STRING,"edits",Map.of("type","array","minItems",1,"maxItems",128,"items",Map.of("type","object",
+                        "properties",Map.of("find",STRING,"replace",Map.of("type","string")),"required",List.of("find","replace"),"additionalProperties",false))),"revision","edits");
+        add(server,MaterialTextureAsset::store,"store_material_texture","Create a new project PNG in an existing folder from base64 image data.",
+                Map.of("revision",STRING,"asset",STRING,"png",STRING),"revision","asset","png");
+        var materials=new MaterialDocuments();
+        add(server,materials::call,"list_material_documents","List project material assets, definitions and open Material Editor tabs.",Map.of());
+        add(server,materials::call,"open_material","Activate a project .j3m, preserving other tabs and drafts.",Map.of("project",STRING,"asset",STRING),"asset");
+        add(server,materials::call,"create_material","Create a new project .j3m and open it.",Map.of("project",STRING,"asset",STRING,"definition",STRING,"name",STRING),"asset","definition");
+        add(server,materials::call,"save_material","Save the active material with its native save action. Optional revision guards concurrent edits.",guard);
+        add(server,materials::call,"save_material_as","Save a new copy of the active buffer in the same project and activate it. Keep the original open.",Map.of("asset",STRING,"revision",STRING),"asset");
+        add(server,materials::call,"close_material","Close the active material. Defaults to cancel when modified.",Map.of("onModified",Map.of("enum",List.of("cancel","save","discard")),"revision",STRING));
+        add(server,MaterialInspector::editDocument,"rename_material","Change the material header name.",Map.of("name",STRING),"name");
+        add(server,MaterialInspector::editDocument,"change_material_definition","Switch .j3md and keep compatible overrides. Incompatible values require explicit drop.",Map.of("definition",STRING,"onIncompatible",Map.of("enum",List.of("cancel","drop"))),"definition");
+        add(server,MaterialInspector::editDocument,"reset_material_parameter","Remove the explicit parameter and restore the definition default.",Map.of("parameter",STRING),"parameter");
+        add(server,(name,args)->MaterialMaps.list(),"list_material_textures","List texture assets indexed in the active material project.",Map.of());
+        var wrapMode=Map.of("enum",java.util.Arrays.stream(com.jme3.texture.Texture.WrapMode.values()).map(Enum::name).toList());
+        add(server,MaterialInspector::setMapOrVector,"set_material_texture","Assign a project texture and its complete sampler settings. Omitted options use loader defaults. Remove with reset_material_parameter.",
+                Map.of("parameter",STRING,"asset",STRING,"flipY",Map.of("type","boolean"),"repeat",Map.of("type","boolean"),
+                        "wrap",Map.of("type","object","properties",Map.of("S",wrapMode,"T",wrapMode,"R",wrapMode),"additionalProperties",false),
+                        "minFilter",Map.of("enum",java.util.Arrays.stream(com.jme3.texture.Texture.MinFilter.values()).map(Enum::name).toList()),
+                        "magFilter",Map.of("enum",java.util.Arrays.stream(com.jme3.texture.Texture.MagFilter.values()).map(Enum::name).toList())),"parameter","asset");
+        add(server,MaterialInspector::setMapOrVector,"set_material_vector","Set a Vector2, Vector3 or Vector4 declared by the material definition.",
+                Map.of("parameter",STRING,"value",Map.of("type","array","minItems",2,"maxItems",4,"items",Map.of("type","number"))),"parameter","value");
+        add(server, (name, args) -> MaterialInspector.inspect(), "get_active_material",
+                "Inspect the focused Material Editor document, its definition and material parameters.", Map.of());
+        add(server, (name, args) -> MaterialInspector.setScalar(args), "set_material_scalar",
+                "Set a declared Boolean, Float or Int in the focused .j3m using its native save mode and undo history.",
+                Map.of("parameter", STRING, "value", Map.of("oneOf", List.of(Map.of("type","boolean"), Map.of("type","number")))), "parameter", "value");
+        add(server, (name, args) -> MaterialInspector.setColor(args), "set_material_color",
+                "Set a declared Color parameter on the focused material, honoring the editor's save mode.",
+                Map.of("parameter", STRING, "rgba", Map.of("type", "array", "minItems", 4, "maxItems", 4,
+                        "items", Map.of("type", "number", "minimum", 0, "maximum", 1))), "parameter", "rgba");
         add(server, handler, "get_viewport", "Read the native Scene Composer camera, orbit focus, cursor and editing controls.", Map.of());
         var toggle = Map.of("type","boolean");
         add(server, handler, "set_viewport_options", "Update the viewport toolbar and gizmo settings.", Map.of(

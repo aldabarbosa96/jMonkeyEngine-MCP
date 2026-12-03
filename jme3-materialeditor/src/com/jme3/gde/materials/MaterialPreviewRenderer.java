@@ -41,8 +41,6 @@ import com.jme3.gde.core.scene.SceneRequest;
 import com.jme3.gde.core.editor.icons.Icons;
 import com.jme3.material.MatParam;
 import com.jme3.material.Material;
-import com.jme3.math.FastMath;
-import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.RendererException;
 import com.jme3.scene.Geometry;
@@ -51,7 +49,6 @@ import com.jme3.scene.Spatial;
 import com.jme3.scene.shape.Box;
 import com.jme3.scene.shape.Quad;
 import com.jme3.scene.shape.Sphere;
-import com.jme3.util.mikktspace.MikktspaceTangentGenerator;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.logging.Level;
@@ -67,10 +64,7 @@ import javax.swing.JLabel;
  */
 public class MaterialPreviewRenderer implements SceneListener {
 
-    private Geometry sphere;
-    private Geometry box;
-    private Geometry quad;
-    private Node teapot;
+    private PreviewModels models;
     private Spatial currentSpatial;
     private Material currentMaterial;
     private boolean init = false;
@@ -92,33 +86,8 @@ public class MaterialPreviewRenderer implements SceneListener {
 
     private void init() {
         SceneApplication.getApplication().addSceneListener(this);
-        Sphere sphMesh = new Sphere(32, 32, 2.5f);
-        sphMesh.setTextureMode(Sphere.TextureMode.Projected);
-        sphMesh.updateGeometry(32, 32, 2.5f, false, false);
-        Logger log = Logger.getLogger(MikktspaceTangentGenerator.class.getName());
-        log.setLevel(Level.SEVERE);
-        sphere = new Geometry("previewSphere", sphMesh);
-        sphere.setLocalRotation(new Quaternion().fromAngleAxis(FastMath.QUARTER_PI, Vector3f.UNIT_X));
-        MikktspaceTangentGenerator.generate(sphere);
-
-        Box boxMesh = new Box(1.75f, 1.75f, 1.75f);
-        box = new Geometry("previewBox", boxMesh);
-        box.setLocalRotation(new Quaternion().fromAngleAxis(-FastMath.DEG_TO_RAD * 30, Vector3f.UNIT_X).multLocal(new Quaternion().fromAngleAxis(FastMath.QUARTER_PI, Vector3f.UNIT_Y)));
-        MikktspaceTangentGenerator.generate(box);
-
-        Quad quadMesh = new Quad(4.5f, 4.5f);
-        quad = new Geometry("previewQuad", quadMesh);
-        quad.setLocalTranslation(new Vector3f(-2.25f, -2.25f, 0));
-        MikktspaceTangentGenerator.generate(quad);
-        
-        teapot = ((Node)SceneApplication.getApplication().getAssetManager()
-                .loadModel("Models/Teapot/teapot.j3o"));
-        teapot.scale(0.75f);
-        teapot.rotate(FastMath.PI, FastMath.QUARTER_PI * 1.5f, 0);
-        teapot.setLocalTranslation(new Vector3f(-0.5f, 1.75f, 0));
-        MikktspaceTangentGenerator.generate(teapot);
-
-        currentSpatial = sphere;
+        models = new PreviewModels(SceneApplication.getApplication().getAssetManager());
+        currentSpatial = models.model(DisplayType.Sphere);
         init = true;
     }
 
@@ -232,12 +201,7 @@ public class MaterialPreviewRenderer implements SceneListener {
     }
 
     public void switchDisplay(DisplayType type) {
-        switch (type) {
-            case Box -> currentSpatial = box;
-            case Sphere -> currentSpatial = sphere;
-            case Quad -> currentSpatial = quad;
-            case Teapot -> currentSpatial = teapot;
-        }
+        currentSpatial = models.model(type);
         showMaterial(currentMaterial);
     }
 
