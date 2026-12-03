@@ -81,6 +81,28 @@ final class DistributionProbe {
             Thread.sleep(100);
         }
         try(var client=ReliabilityProbe.connect()){
+            if(Boolean.getBoolean("jme.qa.terrainUpgrade")){
+                var ide=org.netbeans.api.project.ui.OpenProjects.getDefault();
+                ide.open(new org.netbeans.api.project.Project[]{manager.getProject()},false);
+                ide.openProjects().get(15,TimeUnit.SECONDS);
+                var document=java.util.Map.<String,Object>of("project",manager.getAssetFolder().getPath(),"asset","UpgradeTerrain.j3o");
+                if(create){
+                    var args=new java.util.HashMap<>(document);
+                    args.putAll(java.util.Map.of("mode","flat","size",33,"patchSize",17,"alphaSize",32));
+                    Probe.call(client,"create_terrain",args);
+                    Probe.call(client,"sculpt_terrain",java.util.Map.of("brush","level","height",8,"precise",true,"radius",4,"strength",1,"points",java.util.List.of(java.util.List.of(8,8))));
+                    Probe.call(client,"close_terrain",java.util.Map.of("onModified","save"));
+                }else{
+                    check("18".equals(Modules.getDefault().findCodeNameBase(MODULE).getImplementationVersion()),"Active r18 implementation");
+                    Probe.call(client,"open_terrain",document);
+                    var samples=(java.util.List<?>)Probe.call(client,"sample_terrain_heights",java.util.Map.of("points",java.util.List.of(java.util.List.of(8,8)))).get("samples");
+                    check(((Number)((java.util.Map<?,?>)samples.getFirst()).get("height")).floatValue()==8,"r17 terrain persisted after update");
+                    Probe.call(client,"set_terrain_lod",java.util.Map.of("multiplier",3));
+                    Probe.call(client,"close_terrain",java.util.Map.of("onModified","save"));
+                    log.println("PASS reopened and edited r17 terrain in r18");
+                }
+                Probe.call(client,"open_scene",java.util.Map.of("project",manager.getAssetFolder().getPath(),"asset","Upgrade.j3o"));
+            }
             if(System.getProperty("jme.qa.materialUpdate")!=null){
                 var ide=org.netbeans.api.project.ui.OpenProjects.getDefault();
                 ide.open(new org.netbeans.api.project.Project[]{manager.getProject()},false);
@@ -119,16 +141,18 @@ final class DistributionProbe {
     private static boolean install(String path,boolean update,PrintWriter log) throws Exception {
         var factory=UpdateUnitProviderFactory.getDefault();
         String materialUpdate=System.getProperty("jme.qa.materialUpdate");
-        var archives=update && materialUpdate!=null ? new File[]{new File(materialUpdate),new File(path)} : new File[]{new File(path)};
+        String nativeUpdate=System.getProperty("jme.qa.coreUpdate",materialUpdate);
+        var archives=update && nativeUpdate!=null ? new File[]{new File(nativeUpdate),new File(path)} : new File[]{new File(path)};
         var provider=factory.create("QA-"+(update?"update":"install"),archives);
         try{
             var unit=provider.getUpdateUnits(UpdateManager.TYPE.MODULE).stream().filter(u->MODULE.equals(u.getCodeName())).findFirst().orElseThrow();
             var element=unit.getAvailableUpdates().getFirst();
             var operation=update?OperationContainer.createForUpdate():OperationContainer.createForInstall();
             if(archives.length==2){
+                String dependency=materialUpdate==null ? "com.jme3.gde.core" : "com.jme3.gde.materials";
                 var nativeModule=provider.getUpdateUnits(UpdateManager.TYPE.MODULE).stream()
-                        .filter(u->"com.jme3.gde.materials".equals(u.getCodeName())).findFirst().orElseThrow();
-                check(operation.add(nativeModule,nativeModule.getAvailableUpdates().getFirst())!=null,"Update native Material Editor");
+                        .filter(u->dependency.equals(u.getCodeName())).findFirst().orElseThrow();
+                check(operation.add(nativeModule,nativeModule.getAvailableUpdates().getFirst())!=null,"Update "+dependency);
             }
             var info=operation.add(unit,element);
             check(info!=null && info.getBrokenDependencies().isEmpty(),"Installable "+element);
@@ -142,8 +166,13 @@ final class DistributionProbe {
                 log.println("RESTART DISTRIBUTION");
                 return true;
             }
-            var installed=Modules.getDefault().findCodeNameBase(MODULE);
-            check(installed!=null && installed.isEnabled() && installed.getSpecificationVersion().toString().equals(element.getSpecificationVersion()),"Active module "+element);
+            long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(30);
+            while(true){
+                var installed=Modules.getDefault().findCodeNameBase(MODULE);
+                if(installed!=null && installed.isEnabled() && installed.getSpecificationVersion().toString().equals(element.getSpecificationVersion())) break;
+                check(System.nanoTime()<deadline,"Active module "+element);
+                Thread.sleep(100);
+            }
             log.println("PASS "+(update?"update ":"install ")+element.getSpecificationVersion());
             return false;
         } finally {factory.remove(provider);}

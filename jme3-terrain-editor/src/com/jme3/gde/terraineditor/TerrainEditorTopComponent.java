@@ -701,8 +701,9 @@ public final class TerrainEditorTopComponent extends TopComponent implements Sce
         if (editorController == null || editorController.getTerrain(null) == null) {
             return;
         }
-        int index = getTableModel().getRowCount(); // get the last row
-        addNewTextureLayer(index);
+        int slot=0;
+        while(slot<editorController.MAX_DIFFUSE && editorController.hasTextureAt(slot)) slot++;
+        if(slot<editorController.MAX_DIFFUSE) addNewTextureLayer(slot);
         //  editorController.enableTextureButtons();
     }//GEN-LAST:event_addTextureButtonActionPerformed
 
@@ -1326,7 +1327,12 @@ public final class TerrainEditorTopComponent extends TopComponent implements Sce
             if (terrain != null) {
                 // add the terrain root save node
 
-                ((Node) terrain).setMaterial(terrain.getMaterial(null));
+                // The renderer may already be drawing the newly opened terrain.
+                var app=SceneApplication.getApplication();
+                app.enqueue(() -> {
+                    if (app.getCurrentSceneRequest()==request && !(terrain instanceof com.jme3.terrain.geomipmap.TerrainGrid))
+                        ((Node)terrain).setMaterial(terrain.getMaterial(null));
+                });
                 // it appears when loading the actual applied material on the terrain
                 // does not reflect the material that we get from the terrain.
 
@@ -1424,17 +1430,48 @@ public final class TerrainEditorTopComponent extends TopComponent implements Sce
     /**
      * re-initialize the texture rows in the texture table to match the given terrain.
      */
+    public int selectedLayer() {
+        int row=textureTable.getSelectedRow();
+        return row<0 || row>=textureTable.getRowCount() ? -1 : getTableModel().slotAt(row);
+    }
+
+    public void refreshLayers(int layer) {
+        buttons.clear();
+        reinitTextureTable();
+        for (int row=0; row<textureTable.getRowCount();row++) {
+            if (Integer.valueOf(layer).equals(textureTable.getValueAt(row,1))) {
+                textureTable.setRowSelectionInterval(row,row);
+                toolController.setSelectedTextureIndex(layer);
+                return;
+            }
+        }
+    }
+
+    public void markPaint(int layer) { editorController.alphaLayerChanged(layer); }
+    public void saveTerrainDocument() throws java.io.IOException { editorController.saveDocument(); }
+
     protected void reinitTextureTable() {
 
         if (toolController == null)
             return; // we are not initialized yet
         
         clearTextureTable();
-
+        boolean finite=!(editorController.getTerrain(null) instanceof com.jme3.terrain.geomipmap.TerrainGrid);
+        for (var widget:java.util.List.of(raiseTerrainButton,smoothTerrainButton,roughTerrainButton,levelTerrainButton,
+                slopeTerrainButton,paintButton,triPlanarCheckBox,shininessField)) widget.setEnabled(finite);
+        if (!finite) {
+            toolController.setSelectedTextureIndex(-1);
+            enableAddTextureButton(false);
+            enableRemoveTextureButton(false);
+            shininessField.setText("");
+            triPlanarCheckBox.setSelected(false);
+            return;
+        }
         getTableModel().initModel();
 
         if (textureTable.getRowCount() > 0) {
-            toolController.setSelectedTextureIndex(0); // select the first row by default
+            textureTable.setRowSelectionInterval(0,0);
+            toolController.setSelectedTextureIndex(selectedLayer());
         } else {
             toolController.setSelectedTextureIndex(-1);
         }
@@ -1482,7 +1519,6 @@ public final class TerrainEditorTopComponent extends TopComponent implements Sce
             return; // abort
         }
         getTableModel().removeTexture(selectedIndex);
-        editorController.removeTextureLayer(selectedIndex);
     }
 
     private TextureTableModel getTableModel() {
@@ -1502,6 +1538,8 @@ public final class TerrainEditorTopComponent extends TopComponent implements Sce
         public TextureTableModel() {
             super(new String[]{"", "Texture", "Normal", "Scale"}, 0);
         }
+
+        int slotAt(int row) { return ((Number)getValueAt(row,1)).intValue(); }
 
         public void initModel() {
 
@@ -1525,9 +1563,9 @@ public final class TerrainEditorTopComponent extends TopComponent implements Sce
         }
 
         protected void updateScales() {
-            for (int i = 0; i < editorController.getNumUsedTextures(); i++) {
-                float scale = editorController.getTextureScale(i);
-                setValueAt("" + scale, i, 3); // don't call this one's setValueAt, it will re-set the scales
+            for (int i = 0; i < getRowCount(); i++) {
+                float scale = editorController.getTextureScale(slotAt(i));
+                super.setValueAt(scale, i, 3); // don't call this one's setValueAt, it will re-set the scales
             }
         }
 
@@ -1540,7 +1578,7 @@ public final class TerrainEditorTopComponent extends TopComponent implements Sce
             super.setValueAt(aValue, row, column);
 
             if (column == 3) {
-                setTextureScale(row, Float.parseFloat((String) aValue));
+                setTextureScale(slotAt(row), Float.parseFloat(aValue.toString()));
             }
         }
 
@@ -1552,29 +1590,33 @@ public final class TerrainEditorTopComponent extends TopComponent implements Sce
 
             // and add it to the actual material
             setTextureScale(newIndex, scale);
-            setTexture(newIndex, (String) null);
+            setTexture(getRowCount()-1, (String) null);
             editorController.enableTextureButtons();
         }
 
         protected void setTexture(final int index, final Texture texture) {
-            setValueAt(index, index, 1);
-            editorController.setDiffuseTexture(index, texture);
+            int slot=slotAt(index);
+            setValueAt(slot, index, 1);
+            editorController.setDiffuseTexture(slot, texture);
         }
 
         protected void setTexture(final int index, final String texturePath) {
-            setValueAt(index, index, 1);
-            editorController.setDiffuseTexture(index, texturePath);
+            int slot=slotAt(index);
+            setValueAt(slot, index, 1);
+            editorController.setDiffuseTexture(slot, texturePath);
         }
 
         protected void setNormal(final int index, final String texturePath) {
-            setValueAt(index, index, 2);
-            editorController.setNormalMap(index, texturePath);
+            int slot=slotAt(index);
+            setValueAt(slot, index, 2);
+            editorController.setNormalMap(slot, texturePath);
             editorController.enableTextureButtons();
         }
 
         protected void setNormal(final int index, final Texture texture) {
-            setValueAt(index, index, 2);
-            editorController.setNormalMap(index, texture);
+            int slot=slotAt(index);
+            setValueAt(slot, index, 2);
+            editorController.setNormalMap(slot, texture);
             editorController.enableTextureButtons();
         }
 
@@ -1583,8 +1625,9 @@ public final class TerrainEditorTopComponent extends TopComponent implements Sce
         }
 
         protected void removeTexture(final int index) {
+            int slot=slotAt(index);
             removeRow(index);
-            editorController.removeTextureLayer(index);
+            editorController.removeTextureLayer(slot);
             editorController.enableTextureButtons();
         }
     }
@@ -1602,7 +1645,7 @@ public final class TerrainEditorTopComponent extends TopComponent implements Sce
                 @Override
                 public void valueChanged(ListSelectionEvent e) {
                     if (toolController != null) {
-                        toolController.setSelectedTextureIndex(textureTable.getSelectedRow());
+                        toolController.setSelectedTextureIndex(selectedLayer());
                     }
                 }
             });
@@ -1685,7 +1728,7 @@ public final class TerrainEditorTopComponent extends TopComponent implements Sce
                         alreadyChoosing = true;
 
                         try {
-                            Texture selectedTex = getTextureFromModel(row); // delegates to sub class
+                            Texture selectedTex = getTextureFromModel(getTableModel().slotAt(row)); // delegates to sub class
                             if (selectedTex == null && !availableNormalTextures) // bail if we are at our texture limit
                             {
                                 return;
@@ -1701,6 +1744,7 @@ public final class TerrainEditorTopComponent extends TopComponent implements Sce
                                 Texture tex = SceneApplication.getApplication().getAssetManager().loadTexture(selected);
                                 setTextureInModel(row, tex);
                             } else if (supportsNullTexture()) {
+                                setTextureInModel(row,(Texture)null);
                                 lbl.setIcon(null);
                             }
                             

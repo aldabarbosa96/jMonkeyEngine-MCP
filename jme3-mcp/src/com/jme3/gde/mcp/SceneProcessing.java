@@ -48,6 +48,11 @@ final class SceneProcessing {
         if(!OPERATIONS.contains(op) || !List.of("plan","apply").contains(phase)) throw new IllegalArgumentException("Invalid processing request");
         if(!(args.getOrDefault("options",Map.of()) instanceof Map<?,?> raw)) throw new IllegalArgumentException("Expected an options object");
         Map<String,Object> opts=(Map<String,Object>)raw;
+        validateOptions(op,opts);
+        return prepareProduct(app,scene,owner,id,op,opts);
+    }
+
+    static void validateOptions(String op,Map<String,Object> opts) {
         var schema=ProcessorRegistry.options.get(op);
         for(var entry:opts.entrySet()) {
             String type=schema.get(entry.getKey());
@@ -63,9 +68,15 @@ final class SceneProcessing {
                 default -> { if(!(entry.getValue() instanceof String s) || s.isBlank() || type.contains("|") && !Arrays.asList(type.split("\\|")).contains(s)) throw new IllegalArgumentException("Invalid "+entry.getKey()); }
             }
         }
+    }
+
+    private static Prepared prepareProduct(SceneApplication app,SceneRequest scene,Spatial owner,Function<Spatial,String> id,
+            String op,Map<String,Object> opts) throws Exception {
         var provider=ProcessorRegistry.loaded().get(ProcessorRegistry.providers.getOrDefault(op,""));
         if(!op.equals("terrainProperties") && provider==null) throw new IllegalStateException("SDK provider is unavailable for "+op);
         boolean snapshot=Set.of("lod","tangents","atlas","optimize","navigation","entropy","renameTerrain").contains(op);
+        var alphas=op.equals("renameTerrain") && com.jme3.gde.terraineditor.api.TerrainEditorAccess.owns(scene.getRequester())
+                ? new LinkedHashMap<String,com.jme3.texture.Texture>() : null;
         byte[] bytes=SceneTools.render(app,()->{
             SceneTools.requireActive(app,scene);
             SceneTools.requireEditableInstance(owner);
@@ -73,6 +84,7 @@ final class SceneProcessing {
             if(Set.of("optimize","atlas").contains(op)) owner.depthFirstTraversal(s->{
                 if(s instanceof AssetLinkNode || s.getNumControls()!=0 && s!=owner) throw new IllegalArgumentException("Batch static, local geometry only");
             });
+            if(alphas!=null) TerrainProcessing.snapshotAlphas((TerrainQuad)owner,alphas);
             return snapshot ? encode(owner) : new byte[0];
         });
         var manager=scene.getManager();
@@ -87,7 +99,7 @@ final class SceneProcessing {
         var product=switch(op) {
             case "lod","tangents" -> new Product(null,null,mesh(op,copy,opts),null);
             case "optimize","atlas" -> new Product(null,batch(op,copy,scene,opts,files),null,null);
-            case "sky","terrain" -> new Product(TerrainProcessing.create(op,scene,opts,files),null,null,null);
+            case "sky","terrain" -> new Product(TerrainProcessing.create(op,manager,opts,files),null,null,null);
             case "navigation" -> {
                 var settings=new LinkedHashMap<>(opts);
                 String name=(String)settings.remove("name");
@@ -103,12 +115,13 @@ final class SceneProcessing {
                 q.generateEntropy(null);
                 yield new Product(null,null,null,patches(q).stream().map(TerrainPatch::copyLodEntropies).toList());
             }
-            case "renameTerrain" -> new Product(TerrainProcessing.renamed(copy,scene,opts,files),null,null,null);
+            case "renameTerrain" -> new Product(TerrainProcessing.renamed(copy,opts,files,alphas),null,null,null);
             default -> new Product(null,null,null,null);
         };
         return SceneTools.render(app,()->{
             Runnable verify=()->{
                 SceneTools.requireActive(app,scene);
+                if(alphas!=null) TerrainProcessing.verifyAlphas((TerrainQuad)owner,alphas);
                 if(owner!=scene.getRootNode() && !owner.hasAncestor((Node)scene.getRootNode()) ||
                         snapshot && !Arrays.equals(bytes,encode(owner))) throw new IllegalStateException("Object changed during processing");
             };
@@ -117,7 +130,7 @@ final class SceneProcessing {
             var result=new LinkedHashMap<String,Object>();
             result.put("id",key); result.put("operation",op); result.put("outputs",List.copyOf(files.outputs()));
             var edit=change(op,key,owner,opts,product,result,id);
-            return new Prepared(new SceneTools.Change(key,edit.parents(),()->files.publish(edit.redo()),edit.undo(),true,null,null,result),verify);
+            return new Prepared(new SceneTools.Change(key,edit.parents(),()->files.publish(edit.redo(),alphas!=null),edit.undo(),true,null,null,result),verify);
         });
     }
 
@@ -151,7 +164,7 @@ final class SceneProcessing {
         return new SceneTools.Change(key,List.of(owner),apply,undo,true);
     }
     private static void replace(Node n,List<Spatial> children) { n.detachAllChildren(); children.forEach(n::attachChild); }
-    private static List<TerrainPatch> patches(TerrainQuad q) {
+    static List<TerrainPatch> patches(TerrainQuad q) {
         var list=new ArrayList<TerrainPatch>();
         q.depthFirstTraversal(s->{if(s instanceof TerrainPatch patch) list.add(patch);}); return list;
     }

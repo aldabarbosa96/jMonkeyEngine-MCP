@@ -317,6 +317,10 @@ public class SceneApplication extends LegacyApplication implements LookupProvide
                     fakap.renderFake();
                 }
                 getStateManager().render(renderManager);
+                // Overlay roots are outside rootNode. Editor tools can move them during this frame.
+                if (overlayView != null) {
+                    for (var overlay : overlayView.getScenes()) overlay.updateGeometricState();
+                }
                 renderManager.render(tpf, context.isRenderable());
                 getStateManager().postRender();
             } catch (NullPointerException e) {

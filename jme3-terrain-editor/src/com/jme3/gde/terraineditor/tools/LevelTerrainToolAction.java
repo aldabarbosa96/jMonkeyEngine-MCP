@@ -97,11 +97,11 @@ public class LevelTerrainToolAction extends AbstractTerrainToolAction {
 
         float desiredHeight = level.y;
 
-        int radiusStepsX = (int)(radius / ((Node)terrain).getLocalScale().x);
-        int radiusStepsZ = (int)(radius / ((Node)terrain).getLocalScale().z);
+        int radiusStepsX = (int)(radius / ((Node)terrain).getWorldScale().x);
+        int radiusStepsZ = (int)(radius / ((Node)terrain).getWorldScale().z);
 
-        float xStepAmount = ((Node)terrain).getLocalScale().x;
-        float zStepAmount = ((Node)terrain).getLocalScale().z;
+        float xStepAmount = ((Node)terrain).getWorldScale().x;
+        float zStepAmount = ((Node)terrain).getWorldScale().z;
 
         List<Vector2f> locs = new ArrayList<Vector2f>();
         List<Float> heights = new ArrayList<Float>();
@@ -121,8 +121,8 @@ public class LevelTerrainToolAction extends AbstractTerrainToolAction {
                     float terrainHeightAtLoc = terrain.getHeightmapHeight(terrainLoc)*((Node)terrain).getWorldScale().y;
                     if (precision) {
                         locs.add(terrainLoc);
-                        heights.add(desiredHeight / ((Node) terrain).getLocalScale().y);
-                        undoHeights.add(terrainHeightAtLoc / ((Node) terrain).getLocalScale().y);
+                        heights.add(desiredHeight / ((Node) terrain).getWorldScale().y);
+                        undoHeights.add(terrainHeightAtLoc / ((Node) terrain).getWorldScale().y);
                     } else {
                         float epsilon = 0.1f*height; // rounding error for snapping
                     
@@ -141,11 +141,11 @@ public class LevelTerrainToolAction extends AbstractTerrainToolAction {
                         if (adj > 0 && ToolUtils.floatGreaterThan((terrainHeightAtLoc + adj), desiredHeight, epsilon))
                             adj = desiredHeight - terrainHeightAtLoc;
                         else if (adj < 0 && ToolUtils.floatLessThan((terrainHeightAtLoc + adj), desiredHeight, epsilon))
-                            adj = terrainHeightAtLoc - desiredHeight;
+                            adj = desiredHeight - terrainHeightAtLoc;
   
                         if (!ToolUtils.floatEquals(adj, 0, 0.001f)) {
                                 locs.add(terrainLoc);
-                                heights.add(adj);
+                                heights.add(adj / ((Node) terrain).getWorldScale().y);
                         }
                     
                     }

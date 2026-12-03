@@ -33,7 +33,7 @@ package com.jme3.gde.terraineditor.tools;
 
 import com.jme3.gde.core.sceneexplorer.nodes.AbstractSceneExplorerNode;
 import com.jme3.gde.terraineditor.tools.TerrainTool.Meshes;
-import com.jme3.math.Plane;
+
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
@@ -105,20 +105,18 @@ public class SlopeTerrainToolAction extends AbstractTerrainToolAction {
 
         Vector3f subtract = point2.subtract(point1);
 
-        int radiusStepsX = (int) (radius / ((Node) terrain).getLocalScale().x);
-        int radiusStepsZ = (int) (radius / ((Node) terrain).getLocalScale().z);
+        int radiusStepsX = (int) (radius / ((Node) terrain).getWorldScale().x);
+        int radiusStepsZ = (int) (radius / ((Node) terrain).getWorldScale().z);
 
-        float xStepAmount = ((Node) terrain).getLocalScale().x;
-        float zStepAmount = ((Node) terrain).getLocalScale().z;
+        float xStepAmount = ((Node) terrain).getWorldScale().x;
+        float zStepAmount = ((Node) terrain).getWorldScale().z;
 
         List<Vector2f> locs = new ArrayList<Vector2f>();
         List<Float> heights = new ArrayList<Float>();
         undoHeights = new ArrayList<Float>();
 
-        Plane p1 = new Plane();
-        Plane p2 = new Plane();
-        p1.setOriginNormal(point1, point1.subtract(point2).normalize());
-        p2.setOriginNormal(point2, point1.subtract(point2).normalize());
+        float lengthSquared = subtract.x*subtract.x + subtract.z*subtract.z;
+        if (lengthSquared == 0) return;
 
         for (int z = -radiusStepsZ; z < radiusStepsZ; z++)
             for (int x = -radiusStepsX; x < radiusStepsX; x++) {
@@ -131,9 +129,9 @@ public class SlopeTerrainToolAction extends AbstractTerrainToolAction {
 
                     // adjust height based on radius of the tool
                     float terrainHeightAtLoc = terrain.getHeightmapHeight(terrainLoc) * ((Node) terrain).getWorldScale().y;
-                    float distance = point1.distance(new Vector3f(locX, terrainHeightAtLoc, locZ).subtractLocal(point1).project(subtract).addLocal(point1));
-                    float desiredHeight = point1.y + (point2.y - point1.y) * distance;
-                    if (!lock || (lock && p1.whichSide(new Vector3f(locX, 0f, locZ)) != p2.whichSide(new Vector3f(locX, 0f, locZ))))
+                    float fraction = ((locX-point1.x)*subtract.x + (locZ-point1.z)*subtract.z) / lengthSquared;
+                    float desiredHeight = point1.y + subtract.y * fraction;
+                    if (!lock || (fraction >= 0 && fraction <= 1))
                         if (!precise) {
                             float epsilon = 0.1f * weight; // rounding error for snapping
 
@@ -144,25 +142,25 @@ public class SlopeTerrainToolAction extends AbstractTerrainToolAction {
                                 adj = -1;
 
                             adj *= weight;
-                            
+
                             if (mesh.equals(Meshes.Sphere))
                                 adj *= ToolUtils.calculateRadiusPercent(radius, locX - current.x, locZ - current.z);
-                            
+
                             // test if adjusting too far and then cap it
                             if (adj > 0 && ToolUtils.floatGreaterThan((terrainHeightAtLoc + adj), desiredHeight, epsilon))
                                 adj = desiredHeight - terrainHeightAtLoc;
                             else
                                 if (adj < 0 && ToolUtils.floatLessThan((terrainHeightAtLoc + adj), desiredHeight, epsilon))
-                                    adj = terrainHeightAtLoc - desiredHeight;
+                                    adj = desiredHeight - terrainHeightAtLoc;
 
                             if (!ToolUtils.floatEquals(adj, 0, 0.001f)) {
                                 locs.add(terrainLoc);
-                                heights.add(adj);
+                                heights.add(adj / ((Node) terrain).getWorldScale().y);
                             }
                         } else {
                             locs.add(terrainLoc);
-                            heights.add(desiredHeight / ((Node) terrain).getLocalScale().y);
-                            undoHeights.add(terrainHeightAtLoc / ((Node) terrain).getLocalScale().y);
+                            heights.add(desiredHeight / ((Node) terrain).getWorldScale().y);
+                            undoHeights.add(terrainHeightAtLoc / ((Node) terrain).getWorldScale().y);
                         }
 
 

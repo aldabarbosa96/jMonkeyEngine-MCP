@@ -54,6 +54,8 @@ public class PaintTerrainToolAction extends AbstractTerrainToolAction {
     private float weight;
     private int selectedTextureIndex;
     
+    int layerIndex() { return selectedTextureIndex; }
+
     public PaintTerrainToolAction() {}
     
     public PaintTerrainToolAction(Vector3f markerLocation, float radius, float weight, int selectedTextureIndex) {
@@ -103,7 +105,7 @@ public class PaintTerrainToolAction extends AbstractTerrainToolAction {
         if (erase)
             toolWeight *= -1;
 
-        doPaintAction(texIndex, image, UV, true, brushSize, erase, toolWeight);
+        doPaintAction(texIndex, image, UV, true, brushSize, erase, toolWeight, ((Node)terrain).getWorldScale().z / ((Node)terrain).getWorldScale().x);
 
         tex.getImage().setUpdateNeeded();
     }
@@ -116,7 +118,8 @@ public class PaintTerrainToolAction extends AbstractTerrainToolAction {
         //uv.subtractLocal(((Node)terrain).getWorldTranslation().x*scale, ((Node)terrain).getWorldTranslation().z*scale); // center it on 0,0
         float scaledSize = terrain.getTerrainSize()*scale;
         uv.addLocal(scaledSize/2, scaledSize/2); // shift the bottom left corner up to 0,0
-        uv.divideLocal(scaledSize); // get the location as a percentage
+        uv.x /= scaledSize;
+        uv.y = 0.5f-worldLoc.z/(terrain.getTerrainSize()*((Node)terrain).getWorldScale().z); // get the location as a percentage
         
         return uv;
     }
@@ -159,16 +162,20 @@ public class PaintTerrainToolAction extends AbstractTerrainToolAction {
      * @param fadeFalloff the percentage of the radius when the paint begins to start fading
      */
     protected void doPaintAction(int texIndex, Image image, Vector2f uv, boolean dragged, float radius, boolean erase, float fadeFalloff){
+        doPaintAction(texIndex,image,uv,dragged,radius,erase,fadeFalloff,1f);
+    }
+
+    private void doPaintAction(int texIndex, Image image, Vector2f uv, boolean dragged, float radius, boolean erase, float fadeFalloff,float aspect){
         Vector2f texuv = new Vector2f();
-        ColorRGBA color = ColorRGBA.Black;
+        ColorRGBA color = new ColorRGBA();
         
         float width = image.getWidth();
         float height = image.getHeight();
 
         int minx = (int) Math.max(0, (uv.x*width - radius*width)); // convert percents to pixels to limit how much we iterate
         int maxx = (int) Math.min(width,(uv.x*width + radius*width));
-        int miny = (int) Math.max(0,(uv.y*height - radius*height));
-        int maxy = (int) Math.min(height,(uv.y*height + radius*height));
+        int miny = (int) Math.max(0,(uv.y*height - radius/aspect*height));
+        int maxy = (int) Math.min(height,(uv.y*height + radius/aspect*height));
 
         float radiusSquared = radius*radius;
         float radiusFalloff = radiusSquared*fadeFalloff;
@@ -178,7 +185,8 @@ public class PaintTerrainToolAction extends AbstractTerrainToolAction {
                 
                 texuv.set((float)x / width, (float)y / height);// gets the position in percentage so it can compare with the mouse UV coordinate
 
-                float dist = texuv.distanceSquared(uv);
+                float dx=texuv.x-uv.x, dy=(texuv.y-uv.y)*aspect;
+                float dist=dx*dx+dy*dy;
                 if (dist < radiusSquared ) { // if the pixel is within the distance of the radius, set a color (distance times intensity)
                     manipulatePixel(image, x, y, color, false); // gets the color at that location (false means don't write to the buffer)
 

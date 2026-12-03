@@ -12,7 +12,7 @@
                     <compile-dependency/>
                     <run-dependency>
                         <release-version>1</release-version>
-                        <specification-version>3.3.0</specification-version>
+                        <specification-version>3.10.0</specification-version>
                     </run-dependency>
                 </dependency>
                 <dependency>
@@ -21,7 +21,7 @@
                     <compile-dependency/>
                     <run-dependency>
                         <release-version>1</release-version>
-                        <specification-version>3.3.0</specification-version>
+                        <specification-version>3.10.0</specification-version>
                     </run-dependency>
                 </dependency>
                 <dependency>
@@ -156,7 +156,9 @@
                     </run-dependency>
                 </dependency>
             </module-dependencies>
-            <public-packages/>
+            <public-packages>
+                <package>com.jme3.gde.terraineditor.api</package>
+            </public-packages>
         </data>
     </configuration>
 </project>

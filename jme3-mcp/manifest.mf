@@ -1,11 +1,12 @@
 Manifest-Version: 1.0
 OpenIDE-Module: com.jme3.gde.mcp/1
-OpenIDE-Module-Implementation-Version: 13
-OpenIDE-Module-Requires: com.jme3.gde.materials.documentEdit, com.jme3.gde.materials.previewControls,
- com.jme3.gde.materials.editingSession,
- com.jme3.gde.scenecomposer.viewportControls, com.jme3.gde.core.viewerDisplay,
+OpenIDE-Module-Implementation-Version: 18
+OpenIDE-Module-Requires: com.jme3.gde.core.overlayFrame, com.jme3.gde.materials.documentEdit, com.jme3.gde.materials.previewControls,
+ com.jme3.gde.materials.editingSession, com.jme3.gde.terraineditor.documentAccess,
+ com.jme3.gde.terraineditor.terrainDocuments, com.jme3.gde.terraineditor.paint, com.jme3.gde.terraineditor.sculpt, com.jme3.gde.scenecomposer.viewportControls, com.jme3.gde.core.viewerDisplay,
  com.jme3.gde.scenecomposer.probeAreas, com.jme3.gde.core.baselibs.scenePersistence,
  com.jme3.gde.core.baselibs.sceneMedia, com.jme3.gde.core.animationTracks,
+ com.jme3.gde.core.baselibs.terrainLayerShaders,
  com.jme3.gde.core.sceneProcessing, com.jme3.gde.core.baselibs.terrainEntropy
 OpenIDE-Module-Install: com/jme3/gde/mcp/Installer.class
 OpenIDE-Module-Localizing-Bundle: com/jme3/gde/mcp/Bundle.properties

@@ -3,12 +3,15 @@ $ErrorActionPreference='Stop'
 if(Test-Path -LiteralPath $Destination){throw 'Expected a new cluster directory'}
 New-Item -ItemType Directory -Path $Destination | Out-Null
 $base=(Resolve-Path "$Root/build/cluster").Path
-$packages=@('jme3-core-baselibs','jme3-core','jme3-materialeditor','jme3-scenecomposer','jme3-navmesh-gen','jme3-mcp')
+$packages=@('jme3-core-baselibs','jme3-core','jme3-materialeditor','jme3-scenecomposer','jme3-navmesh-gen','jme3-terrain-editor','jme3-mcp')
 $owned=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 foreach($module in $packages){
     $files=@(Get-ChildItem "$Root/$module/build/*.nbm")
     if($files.Count -ne 1){throw "Missing or ambiguous package for $module"}
     $archive=if($BaselinePlugins){Join-Path $BaselinePlugins $files[0].Name}else{$files[0].FullName}
+    if($BaselinePlugins -and $module -eq 'jme3-terrain-editor' -and !(Test-Path -LiteralPath $archive)){
+        $archive=$files[0].FullName # Pre-r14 distributions used the installed SDK terrain module.
+    }
     $zip=[IO.Compression.ZipFile]::OpenRead($archive)
     try{
         foreach($entry in $zip.Entries){

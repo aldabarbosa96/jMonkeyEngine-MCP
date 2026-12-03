@@ -99,12 +99,12 @@ public class RoughTerrainToolAction extends AbstractTerrainToolAction {
         List<Float> heights = new ArrayList<Float>();
         
         // offset it by radius because in the loop we iterate through 2 radii
-        int radiusStepsX = (int) (radius / ((Node)terrain).getLocalScale().x);
-        int radiusStepsZ = (int) (radius / ((Node)terrain).getLocalScale().z);
-        float xStepAmount = ((Node)terrain).getLocalScale().x;
-        float zStepAmount = ((Node)terrain).getLocalScale().z;
+        int radiusStepsX = (int) (radius / ((Node)terrain).getWorldScale().x);
+        int radiusStepsZ = (int) (radius / ((Node)terrain).getWorldScale().z);
+        float xStepAmount = ((Node)terrain).getWorldScale().x;
+        float zStepAmount = ((Node)terrain).getWorldScale().z;
         
-        int r2 = (int) (radius*2);
+        int r2 = Math.max(1, (int)(radius*2));
         FloatBuffer fb = fractalFilter.getBuffer(worldLoc.x, worldLoc.z, 0, r2);
         
         //for (int y=0; y<r2; y++) {
@@ -116,7 +116,10 @@ public class RoughTerrainToolAction extends AbstractTerrainToolAction {
                 float locX = worldLoc.x + (x * xStepAmount);
                 float locZ = worldLoc.z + (z * zStepAmount);
                 
-                float height = fb.get(yfb*r2 + xfb);
+                // Sub-unit terrain scales can contain more vertices than noise samples.
+                int column = radiusStepsX*2 > r2 ? (int)((long)xfb*r2/(2L*radiusStepsX)) : xfb;
+                int row = radiusStepsZ*2 > r2 ? (int)((long)yfb*r2/(2L*radiusStepsZ)) : yfb;
+                float height = fb.get(row*r2 + column);
                 
                 if (isInRadius(locX - worldLoc.x, locZ - worldLoc.z, radius)) {
                     // see if it is in the radius of the tool

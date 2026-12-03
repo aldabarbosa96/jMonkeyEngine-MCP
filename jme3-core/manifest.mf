@@ -1,8 +1,8 @@
 Manifest-Version: 1.0
 OpenIDE-Module: com.jme3.gde.core/1
-OpenIDE-Module-Implementation-Version: 2
+OpenIDE-Module-Implementation-Version: 3
 OpenIDE-Module-Provides: com.jme3.gde.core.viewerDisplay, com.jme3.gde.core.animationTracks,
- com.jme3.gde.core.sceneProcessing, com.jme3.gde.core.thumbnailProcessor
+ com.jme3.gde.core.sceneProcessing, com.jme3.gde.core.thumbnailProcessor, com.jme3.gde.core.overlayFrame
 OpenIDE-Module-Install: com/jme3/gde/core/Installer.class
 OpenIDE-Module-Layer: com/jme3/gde/core/layer.xml
 OpenIDE-Module-Localizing-Bundle: com/jme3/gde/core/Bundle.properties

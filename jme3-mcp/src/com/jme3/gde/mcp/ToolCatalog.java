@@ -27,8 +27,37 @@ final class ToolCatalog {
         add(server,handler,"process_scene","Plan, apply or cancel a native processing operation. Discover option schemas with list_scene_processors. Output paths are relative to the project assets.",
                 Map.of("id",STRING,"operation",Map.of("enum",SceneProcessing.OPERATIONS),"phase",Map.of("enum",List.of("plan","apply","cancel")),
                         "options",Map.of("type","object")),"id","operation","phase");
-        add(server, (name, args) -> TerrainInspector.inspect(), "get_active_terrain",
+        add(server, TerrainInspector::inspect, "get_active_terrain",
                 "Read the active Terrain Editor terrain and its diffuse and normal texture layers.", Map.of());
+        var slot=TerrainLayers.SLOT;
+        var numeric=Map.of("type","number");
+        add(server,TerrainLayers::call,"set_terrain_layer","Add or edit a TerrainLighting slot; normal:null clears the normal map. Alpha binds a missing project blend PNG.",
+                Map.of("layer",slot,"diffuse",STRING,"normal",Map.of("type",List.of("string","null")),"scale",numeric,"alpha",STRING),"layer");
+        for(String tool:List.of("select_terrain_layer","remove_terrain_layer"))
+            add(server,TerrainLayers::call,tool,"Select a native texture row or remove its layer and clear its blend channel.",Map.of("layer",slot),"layer");
+        add(server,TerrainLayers::call,"set_terrain_surface","Set terrain shininess and triplanar projection.",Map.of("shininess",numeric,"triplanar",Map.of("type","boolean")));
+        add(server,TerrainLayers::call,"paint_terrain","Paint or erase one blend channel with ordered native brush stamps.",Map.of("layer",slot,"mode",Map.of("enum",List.of("paint","erase")),
+                "points",Map.of("type","array","items",TerrainSculpt.POINT,"minItems",1,"maxItems",128),"strength",numeric,"radius",numeric),"layer","mode","points","radius","strength");
+        add(server,TerrainLayers::call,"save_terrain","Save the active terrain document and its modified blend maps.",Map.of());
+        add(server,TerrainSculpt::call,"sculpt_terrain","Apply ordered grid stamps as one native undoable terrain stroke. Level uses a raw height or reference point; slope uses reference and end.",
+                TerrainSculpt.FIELDS,"brush","points","radius","strength");
+        for (String tool : List.of("get_terrain_history","undo_terrain","redo_terrain"))
+            add(server,TerrainSculpt::call,tool,"Inspect or navigate the active native Terrain Editor history.",Map.of());
+        add(server,TerrainInspector::inspect,"sample_terrain_heights","Read raw vertex heights in [x,z] heightmap grid coordinates, in input order.",
+                Map.of("points",Map.of("type","array","minItems",1,"maxItems",256,"items",Map.of("type","array","minItems",2,"maxItems",2,"items",Map.of("type","integer","minimum",0)))),"points");
+        var creation=TerrainDocuments.fields("terrain");
+        creation.put("asset",STRING);creation.put("project",STRING);creation.put("mode",Map.of("enum",List.of("flat","hills","heightmap")));
+        add(server,handler,"create_terrain","Create a new project .j3o and its dedicated terrain textures, then activate the native editor.",creation,"asset","mode");
+        add(server,handler,"close_terrain","Close the active terrain. Pending edits default to cancel. Save includes PNGs.",
+                Map.of("onModified",Map.of("enum",List.of("cancel","save","discard"))));
+        TerrainDocuments.OPERATIONS.forEach((tool,op)->add(server,TerrainDocuments::edit,tool,switch(tool) {
+            case "rename_terrain" -> "Rename the saved terrain node and create new project blend maps, retaining the original files.";
+            case "set_terrain_lod" -> "Configure the active native distance LOD control.";
+            case "generate_terrain_entropy" -> "Compute per-patch geometric LOD errors for the active terrain.";
+            default -> "Add a sky to the terrain scene from one project texture or six cube faces.";
+        },TerrainDocuments.fields(op),op.equals("renameTerrain") ? new String[]{"name"} : new String[]{}));
+        add(server,handler,"open_terrain","Open a project .j3o in the native Terrain Editor. Save pending changes first.",
+                Map.of("project",STRING,"asset",STRING),"asset");
         add(server,MaterialRender::edit,"set_material_render_state","Edit additional render states together. PolyOffset is [factor, units].",MaterialRender.STATES);
         add(server,MaterialRender::preview,"get_material_preview","Read the active material preview controls.",Map.of());
         add(server,MaterialRender::preview,"set_material_preview","Select the preview model, PBR environment and continuous animation.",

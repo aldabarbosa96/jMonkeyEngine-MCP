@@ -40,11 +40,15 @@ final class ProcessingAssets {
     Set<String> outputs() { return files.keySet(); }
 
     void publish(Runnable commit) {
+        publish(commit,false);
+    }
+
+    void publish(Runnable commit,boolean editableOutputs) {
         var created=new ArrayList<Path>();
         try {
             for(var entry:files.entrySet()) {
                 var path=resolve(entry.getKey());
-                if(published && Files.isRegularFile(path) && Arrays.equals(Files.readAllBytes(path),entry.getValue())) continue;
+                if(published && Files.isRegularFile(path) && (editableOutputs || Arrays.equals(Files.readAllBytes(path),entry.getValue()))) continue;
                 Files.createDirectories(path.getParent());
                 try(var stream=Files.newOutputStream(path,StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)) {
                     created.add(path);

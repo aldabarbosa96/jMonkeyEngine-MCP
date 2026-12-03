@@ -108,6 +108,22 @@ public final class Probe extends ModuleInstall {
                         report.println("PASS MATERIAL DOCUMENTS");
                         return;
                     }
+                    if(Boolean.getBoolean("jme.qa.terrainDocumentsOnly")){
+                        TerrainDocumentProbe.run(client,app,manager,root,report);
+                        report.println("PASS TERRAIN DOCUMENTS");
+                        return;
+                    }
+                    if(Boolean.getBoolean("jme.qa.terrainAcceptance")) {
+                        testTerrain(client,app,root,manager,report);
+                        TerrainDocumentProbe.acceptance(client,app,manager,profile,report);
+                        report.println("PASS TERRAIN ACCEPTANCE");
+                        return;
+                    }
+                    if(Boolean.getBoolean("jme.qa.terrainOnly")){
+                        testTerrain(client, app, root, manager, report);
+                        report.println("PASS TERRAIN EDITOR");
+                        return;
+                    }
                     if(Boolean.getBoolean("jme.qa.materialOnly")){
                         testMaterial(client,root,manager,report);
                         report.println("PASS MATERIAL EDITOR");
@@ -147,7 +163,7 @@ public final class Probe extends ModuleInstall {
                         ReliabilityProbe.run(client,app,manager,root,report);
                         var expected=new java.util.TreeSet<String>();
                         client.listTools().tools().forEach(t->expected.add(t.name()));
-                        if(Boolean.getBoolean("jme.qa.sceneComposerOnly")) expected.removeAll(List.of("set_material_vector","set_material_texture","list_material_textures","list_material_documents","open_material","create_material","save_material","save_material_as","close_material","rename_material","change_material_definition","reset_material_parameter","get_active_material","set_material_color","set_material_scalar","get_active_terrain"));
+                        if(Boolean.getBoolean("jme.qa.sceneComposerOnly")) expected.removeAll(List.of("set_material_vector","set_material_texture","list_material_textures","list_material_documents","open_material","create_material","save_material","save_material_as","close_material","rename_material","change_material_definition","reset_material_parameter","get_active_material","set_material_color","set_material_scalar","get_active_terrain","open_terrain","sample_terrain_heights","sculpt_terrain","get_terrain_history","undo_terrain","redo_terrain","set_terrain_layer","remove_terrain_layer","select_terrain_layer","set_terrain_surface","paint_terrain","save_terrain","create_terrain","close_terrain","rename_terrain","set_terrain_lod","generate_terrain_entropy","add_terrain_sky"));
                         if(Boolean.getBoolean("jme.qa.sceneComposerOnly")) expected.removeAll(List.of("set_material_render_state","get_material_preview","set_material_preview","capture_material_preview"));
                         if(Boolean.getBoolean("jme.qa.sceneComposerOnly")) expected.removeAll(MaterialWorkflowProbe.TOOLS);
                         var missing=new java.util.TreeSet<>(expected);missing.removeAll(successful);
@@ -339,26 +355,53 @@ public final class Probe extends ModuleInstall {
         javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(4, 4,
                 java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", png.toFile());
         FileUtil.refreshFor(png.toFile());
-        var terrain = new com.jme3.terrain.geomipmap.TerrainQuad("Hills", 9, 17, new float[17 * 17]);
+        var heights = new float[17 * 17];
+        for (int i=0; i<heights.length; i++) heights[i]=i;
+        var terrain = new com.jme3.terrain.geomipmap.TerrainQuad("Hills", 9, 17, heights);
+        terrain.setLocalTranslation(19,5,-12);
+        terrain.setLocalScale(2,3,4);
         var material = new com.jme3.material.Material(manager, "Common/MatDefs/Terrain/TerrainLighting.j3md");
         var texture = manager.loadTexture("Soil.png");
-        material.setTexture("AlphaMap", texture);
+        var alphaImage=new java.awt.image.BufferedImage(32,32,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for(int y=0;y<32;y++) for(int x=0;x<32;x++) alphaImage.setRGB(x,y,0x40506070+y*256+x);
+        for(int i=0;i<3;i++) {
+            var alpha=root.resolve("Blend"+i+".png");
+            javax.imageio.ImageIO.write(alphaImage,"png",alpha.toFile());
+            FileUtil.refreshFor(alpha.toFile());
+            if(i==0) material.setTexture("AlphaMap",manager.loadTexture(new com.jme3.asset.TextureKey("Blend0.png",true)));
+        }
         material.setTexture("DiffuseMap", texture);
         material.setFloat("DiffuseMap_0_scale", 4f);
         terrain.setMaterial(material);
         var parent = new Node("Landscape");
-        parent.attachChild(terrain);
+        var nested = new Node("Group");
+        parent.attachChild(nested);
+        nested.attachChild(terrain);
+        var second = new com.jme3.terrain.geomipmap.TerrainQuad("Hills",9,17,new float[289]);
+        second.setMaterial(material);
+        parent.attachChild(second);
         BinaryExporter.getInstance().save(parent, path.toFile());
         var original = Files.readAllBytes(path);
         FileUtil.refreshFor(path.toFile());
         var data = (BinaryModelDataObject) DataObject.find(FileUtil.toFileObject(path.toFile()));
         data.getLookupContents().add(manager);
-        edt(() -> {
-            var action = (org.openide.util.ContextAwareAction) org.openide.awt.Actions.forID(
-                    "Terrain", "com.jme3.gde.terraineditor.EditTerrainAction");
-            action.createContextAwareInstance(org.openide.util.lookup.Lookups.singleton(data)).actionPerformed(null);
-            return null;
-        });
+        var project = manager.getAssetFolder().getPath();
+        var ide = org.netbeans.api.project.ui.OpenProjects.getDefault();
+        var fixture = org.netbeans.api.project.ProjectManager.getDefault().findProject(manager.getAssetFolder());
+        ide.open(new org.netbeans.api.project.Project[]{fixture},false);
+        ide.openProjects().get(15,TimeUnit.SECONDS);
+        var previous = edt(app::getCurrentSceneRequest);
+        BinaryExporter.getInstance().save(new Node("Empty"), root.resolve("EmptyTerrain.j3o").toFile());
+        check(Boolean.TRUE.equals(invoke(client,new CallToolRequest("open_terrain",Map.of("project",project,"asset","EmptyTerrain.j3o"))).isError()),"Reject a scene without terrain");
+        check(edt(app::getCurrentSceneRequest)==previous,"Rejected terrain preserved active editor");
+        if (previous != null) {
+            var doc = previous.getDataObject();
+            edt(()->{doc.setModified(true);return null;});
+            check(Boolean.TRUE.equals(invoke(client,new CallToolRequest("open_terrain",Map.of("project",project,"asset","Landscape.j3o"))).isError()),"Guard unsaved document");
+            check(doc.isModified() && edt(app::getCurrentSceneRequest)==previous,"Preserve dirty source");
+            edt(()->{doc.setModified(false);return null;});
+        }
+        call(client,"open_terrain",Map.of("project",project,"asset","Landscape.j3o"));
         await(() -> {
             var current = edt(app::getCurrentSceneRequest);
             return current != null && current.getDataObject() == data
@@ -367,14 +410,215 @@ public final class Probe extends ModuleInstall {
         var result = call(client, "get_active_terrain", Map.of());
         check("Landscape.j3o".equals(result.get("asset")) && "Hills".equals(result.get("name"))
                 && Integer.valueOf(17).equals(result.get("size")), "Terrain identity and size: " + result);
+        var active = edt(app::getCurrentSceneRequest);
+        call(client,"open_terrain",Map.of("asset","Landscape.j3o"));
+        check(active == edt(app::getCurrentSceneRequest),"Reopening active terrain keeps native session");
+        check(Integer.valueOf(9).equals(result.get("patchSize")) && List.of(0,0).equals(result.get("childIndices")),"Patch and hierarchy");
+        check(List.of(19.0,5.0,-12.0).equals(result.get("worldTranslation"))
+                && List.of(2.0,3.0,4.0).equals(result.get("worldScale")), "World transform: " + result);
+        var samples = (List<?>)call(client,"sample_terrain_heights",Map.of("points",List.of(List.of(16,16),List.of(8,8),List.of(3,5),List.of(0,0)))).get("samples");
+        int[] expected={288,144,88,0};
+        for(int i=0;i<expected.length;i++)
+            check(((Number)((Map<?,?>)samples.get(i)).get("height")).floatValue()==expected[i],"Grid height " + samples);
+        for(var invalid:List.of(List.of(17,0),List.of(0,-1),List.of(1.5,2)))
+            check(Boolean.TRUE.equals(invoke(client,new CallToolRequest("sample_terrain_heights",Map.of("points",List.of(invalid)))).isError()),"Reject invalid grid index");
         var layers = (List<?>) result.get("layers");
         check(layers.size() == 1, "Expected one active terrain texture layer");
         var layer = (Map<?,?>) layers.getFirst();
         check(Integer.valueOf(0).equals(layer.get("index")) && "Soil.png".equals(layer.get("diffuse"))
                 && layer.get("normal") == null && Double.valueOf(4).equals(layer.get("scale")), "Terrain layer: " + layer);
         check(!data.isModified() && java.util.Arrays.equals(original, Files.readAllBytes(path)), "Read-only terrain");
-        report.println("PASS Terrain Editor native open, size, layers, context and read-only inspection");
+        testSculpt(client,app,data,project,report);
+        testTerrainPaint(client,app,data,root,project,report);
+        TerrainDocumentProbe.run(client,app,manager,root,report);
+        report.println("PASS Terrain Editor native open, document guards, hierarchy, transformed grid samples, layers and read-only inspection");
     }
+    private static byte[][] blendBytes(SceneApplication app) throws Exception {
+        return app.enqueue(()->{
+            var node=(Node)app.getCurrentSceneRequest().getRootNode();
+            var terrain=(com.jme3.terrain.geomipmap.TerrainQuad)((Node)node.getChild(0)).getChild(0);
+            byte[][] result=new byte[3][];
+            for(int i=0;i<3;i++) {
+                var tex=terrain.getMaterial().getTextureParam(i==0?"AlphaMap":"AlphaMap_"+i);
+                var img=tex.getTextureValue().getImage();
+                var buf=img.getData(0); result[i]=new byte[img.getWidth()*img.getHeight()*4];
+                for(int j=0;j<result[i].length;j++) result[i][j]=buf.get((j/4)*4+(img.getFormat()==com.jme3.texture.Image.Format.ABGR8 ? 3-j%4 : j%4));
+            }
+            return result;
+        }).get(10,TimeUnit.SECONDS);
+    }
+
+    private static void testTerrainPaint(McpSyncClient client,SceneApplication app,BinaryModelDataObject doc,
+            Path root,String project,PrintWriter report) throws Exception {
+        for(int i=1;i<12;i++){
+            var args=new java.util.HashMap<String,Object>(Map.of("layer",i,"diffuse","Soil.png","scale",5));
+            if(i==4 || i==8) args.put("alpha","Blend"+i/4+".png");
+            call(client,"set_terrain_layer",args);
+        }
+        var normal=root.resolve("StoneNormal.png");
+        Files.copy(root.resolve("Soil.png"),normal);FileUtil.refreshFor(normal.toFile());
+        for(int slot:List.of(11,10,9)) {
+            call(client,"set_terrain_layer",Map.of("layer",slot,"normal","StoneNormal.png","scale",12));
+            app.enqueue(()->true).get(5,TimeUnit.SECONDS);
+            if(slot!=9) call(client,"undo_terrain",Map.of());
+        }
+        var state=call(client,"get_active_terrain",Map.of());
+        check(((List<?>)state.get("layers")).size()==12 && ((List<?>)state.get("blendMaps")).size()==3,"12 layers across 3 PNGs");
+        check(Boolean.TRUE.equals(invoke(client,new CallToolRequest("set_terrain_layer",Map.of("layer",7,"normal","Soil.png"))).isError()),"Native sampler budget");
+        var clear=new java.util.HashMap<String,Object>();clear.put("layer",9);clear.put("normal",null);
+        call(client,"set_terrain_layer",clear);call(client,"undo_terrain",Map.of());
+        call(client,"set_terrain_surface",Map.of("shininess",23,"triplanar",true));
+        state=call(client,"get_active_terrain",Map.of());
+        var layer=(Map<?,?>)((List<?>)state.get("layers")).get(9);
+        check("StoneNormal.png".equals(layer.get("normal")) && Math.abs(((Number)layer.get("scale")).floatValue()-12f/17)<0.00001
+                && Boolean.TRUE.equals(state.get("triplanar")),"Material state and converted scale");
+        call(client,"undo_terrain",Map.of());call(client,"redo_terrain",Map.of());
+        call(client,"select_terrain_layer",Map.of("layer",9));
+        check(Integer.valueOf(9).equals(call(client,"get_active_terrain",Map.of()).get("selectedLayer")),"Native selected texture row");
+        for(int i=0;i<12;i++) {
+            for(String mode:List.of("paint","erase")) {
+                var before=blendBytes(app);
+                var args=Map.<String,Object>of("mode",mode,"layer",i,"points",List.of(List.of(6,11),List.of(7,11)),"radius",8,"strength",0.7);
+                int changed=((Number)call(client,"paint_terrain",args).get("changedPixels")).intValue();
+                var after=blendBytes(app); int count=0;
+                for(int k=0;k<3;k++) for(int j=0;j<after[k].length;j++) if(before[k][j]!=after[k][j]) {
+                    check(k==i/4 && j%4==i%4,"Unexpected map/channel "+i);
+                    int delta=(after[k][j]&255)-(before[k][j]&255);
+                    check(mode.equals("paint") ? delta>0 : delta<0,"Brush direction");count++;
+                }
+                check(count==changed && count>0,"Painted pixels");
+                call(client,"undo_terrain",Map.of());check(java.util.Arrays.deepEquals(before,blendBytes(app)),"Exact pixel undo");
+                call(client,"redo_terrain",Map.of());check(java.util.Arrays.deepEquals(after,blendBytes(app)),"Exact pixel redo");
+            }
+        }
+        var before=blendBytes(app);
+        var h=call(client,"get_terrain_history",Map.of());
+        check(Boolean.TRUE.equals(invoke(client,new CallToolRequest("paint_terrain",Map.of("layer",11,"mode","paint","points",List.of(List.of(8,8),List.of(-1,5)),"radius",8,"strength",1))).isError())
+                && java.util.Arrays.deepEquals(before,blendBytes(app)) && h.equals(call(client,"get_terrain_history",Map.of())),"Invalid stroke preserves pixels and history");
+        call(client,"remove_terrain_layer",Map.of("layer",6));
+        var removed=blendBytes(app);
+        for(int j=2;j<removed[1].length;j+=4) check(removed[1][j]==0,"Removed layer channel");
+        call(client,"select_terrain_layer",Map.of("layer",9));
+        check(Integer.valueOf(9).equals(call(client,"get_active_terrain",Map.of()).get("selectedLayer")),"Sparse row maps to original slot");
+        call(client,"undo_terrain",Map.of());check(java.util.Arrays.deepEquals(before,blendBytes(app)),"Removed layer restored");
+        var invalid=Map.<String,Object>of("layer",9,"normal","missing-texture.png","scale",2);
+        check(Boolean.TRUE.equals(invoke(client,new CallToolRequest("set_terrain_layer",invalid)).isError()),"Invalid texture rejected");
+        call(client,"save_terrain",Map.of());check(!doc.isModified(),"Terrain save clears dirty document");
+        for(int k=0;k<3;k++) {
+            var png=javax.imageio.ImageIO.read(root.resolve("Blend"+k+".png").toFile());
+            for(int y=0;y<32;y++) for(int x=0;x<32;x++) {
+                int at=4*(y*32+x); var b=before[k];
+                int argb=(b[at+3]<<24)|((b[at]&255)<<16)|((b[at+1]&255)<<8)|(b[at+2]&255);
+                check(png.getRGB(x,k==0 ? 31-y : y)==argb,"Disk PNG channels/orientation");
+            }
+        }
+        call(client,"open_scene",Map.of("project",project,"asset","Scene.j3o"));doc.closeAsset();
+        call(client,"open_terrain",Map.of("project",project,"asset","Landscape.j3o"));
+        check(java.util.Arrays.deepEquals(before,blendBytes(app)),"Three reopened PNGs");
+        state=call(client,"get_active_terrain",Map.of());
+        check(((Number)state.get("shininess")).floatValue()==23 && Boolean.TRUE.equals(state.get("triplanar"))
+                && ((List<?>)state.get("layers")).size()==12,"Reopened material");
+        var untouched=Files.readAllBytes(root.resolve("Blend0.png"));
+        call(client,"paint_terrain",Map.of("mode","paint","layer",7,"points",List.of(List.of(15,4)),"radius",8,"strength",0.5));
+        var pending=blendBytes(app);
+        var required=root.resolve("Blend1.png");
+        var moved=Files.move(required,root.resolve("Blend1.tmp.png"));
+        try {
+            check(Boolean.TRUE.equals(invoke(client,new CallToolRequest("save_terrain",Map.of())).isError()) && doc.isModified(),"Failed save retains edits");
+        } finally {Files.move(moved,required);}
+        edt(()->{
+            var cookie=doc.getLookup().lookup(org.openide.cookies.SaveCookie.class);
+            check(cookie!=null,"Native terrain save cookie available");
+            cookie.save();
+            return null;
+        });
+        check(!doc.isModified() && java.util.Arrays.equals(untouched,Files.readAllBytes(root.resolve("Blend0.png"))),"Native save preserved untouched PNG");
+        call(client,"open_scene",Map.of("project",project,"asset","Scene.j3o"));doc.closeAsset();
+        call(client,"open_terrain",Map.of("project",project,"asset","Landscape.j3o"));
+        check(java.util.Arrays.deepEquals(pending,blendBytes(app)),"Retried native save persisted painted channel");
+        report.println("PASS twelve layers, native paint/erase RGBA, exact history, material and three persisted PNGs");
+    }
+
+    private static float[] terrainHeights(SceneApplication app) throws Exception {
+        return app.enqueue(() -> {
+            var root=(Node)app.getCurrentSceneRequest().getRootNode();
+            var group=(Node)root.getChild(0);
+            var other=(com.jme3.terrain.geomipmap.TerrainQuad)root.getChild(1);
+            for (float h:other.getHeightMap()) check(h==0,"Sibling terrain changed");
+            return ((com.jme3.terrain.geomipmap.TerrainQuad)group.getChild(0)).getHeightMap().clone();
+        }).get(10,TimeUnit.SECONDS);
+    }
+
+    private static void testSculpt(McpSyncClient client,SceneApplication app,BinaryModelDataObject doc,
+            String project,PrintWriter report) throws Exception {
+        for (String brush:List.of("raise","lower","level","smooth","rough","slope","level-marker","slope-soft")) {
+            var before=terrainHeights(app);
+            var args=new java.util.LinkedHashMap<String,Object>();
+            args.put("brush",brush.split("-")[0]);
+            args.put("radius",8); args.put("strength",0.75);
+            args.put("points",List.of(List.of(8,8),List.of(9,8),List.of(8,8)));
+            switch (brush) {
+                case "level" -> {args.put("height",25); args.put("precise",true);}
+                case "level-marker" -> args.put("reference",List.of(0,0));
+                case "rough" -> {args.put("lacunarity",2.5); args.put("octaves",4); args.put("density",0.4);}
+                case "slope","slope-soft" -> {
+                    args.put("reference",List.of(4,4)); args.put("end",List.of(12,4));
+                    args.put("precise",brush.equals("slope")); args.put("contain",true);
+                }
+            }
+            var changed=call(client,"sculpt_terrain",args);
+            var after=terrainHeights(app);
+            int count=0;
+            for(int i=0;i<before.length;i++) if(before[i]!=after[i]) count++;
+            check(count>0 && ((Number)changed.get("changedVertices")).intValue()==count,"Changed vertices for "+brush);
+            check(doc.isModified() && before[0]==after[0],"Dirty state and outside footprint");
+            int center=8*17+8;
+            if(brush.equals("raise")) check(after[center]>before[center],"Raised center");
+            if(brush.equals("lower")) check(after[center]<before[center],"Lowered center");
+            if(brush.equals("level")) check(after[center]==25,"Absolute raw height");
+            if(brush.equals("slope")) check(after[center]==76,"Projected slope midpoint");
+            var history=call(client,"get_terrain_history",Map.of());
+            check(history.get("undoLabel").toString().contains(args.get("brush").toString()),"Native stroke label");
+            call(client,"undo_terrain",Map.of());
+            check(java.util.Arrays.equals(before,terrainHeights(app)),"Single undo restores entire grid for "+brush);
+            call(client,"redo_terrain",Map.of());
+            check(java.util.Arrays.equals(after,terrainHeights(app)),"Single redo restores entire grid for "+brush);
+            var invalid=new java.util.HashMap<>(args);
+            invalid.put("points",List.of(List.of(8,8),List.of(17,8)));
+            check(Boolean.TRUE.equals(invoke(client,new CallToolRequest("sculpt_terrain",invalid)).isError())
+                    && java.util.Arrays.equals(after,terrainHeights(app)),"Atomic rejection for "+brush);
+            app.enqueue(()->{doc.saveAsset();return true;}).get(15,TimeUnit.SECONDS);
+            call(client,"open_scene",Map.of("project",project,"asset","Scene.j3o"));
+            check(Boolean.TRUE.equals(invoke(client,new CallToolRequest("undo_terrain",Map.of())).isError()),
+                    "History requires the active Terrain Editor");
+            doc.closeAsset();
+            call(client,"open_terrain",Map.of("project",project,"asset","Landscape.j3o"));
+            check(java.util.Arrays.equals(after,terrainHeights(app)),"Persisted and reopened "+brush);
+            report.println("PASS "+brush+" stroke, exact undo/redo and saved terrain");
+        }
+        var original=terrainHeights(app);
+        var edge=Map.<String,Object>of("brush","raise","radius",8,"strength",0.5,
+                "points",List.of(List.of(0,0),List.of(16,16)));
+        call(client,"sculpt_terrain",edge);
+        var once=terrainHeights(app);
+        check(once[0]>original[0] && once[288]>original[288],"Clipped edge stamps");
+        call(client,"sculpt_terrain",edge);
+        var twice=terrainHeights(app);
+        call(client,"undo_terrain",Map.of());
+        check(java.util.Arrays.equals(once,terrainHeights(app)),"Undo second stroke");
+        var idle=call(client,"sculpt_terrain",Map.of("brush","level","points",List.of(List.of(8,8)),
+                "height",0,"precise",true,"radius",0.1,"strength",1));
+        check(Integer.valueOf(0).equals(idle.get("changedVertices")),"No-op stroke");
+        call(client,"undo_terrain",Map.of());
+        check(java.util.Arrays.equals(original,terrainHeights(app)),"Undo first stroke");
+        call(client,"redo_terrain",Map.of());
+        check(java.util.Arrays.equals(once,terrainHeights(app)),"Redo first stroke");
+        call(client,"redo_terrain",Map.of());
+        check(java.util.Arrays.equals(twice,terrainHeights(app)),"Redo second stroke across no-op");
+        app.enqueue(()->{doc.saveAsset();return true;}).get(15,TimeUnit.SECONDS);
+        report.println("PASS boundary strokes, ordered native history and no-op preserving redo");
+    }
+
     private static void testViewport(McpSyncClient client, SceneApplication app, BinaryModelDataObject scene,
             PrintWriter report) throws Exception {
         var groups = (List<?>)call(client,"get_scene_tree",Map.of()).get("children");

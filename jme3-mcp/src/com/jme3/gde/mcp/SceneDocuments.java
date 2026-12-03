@@ -1,5 +1,6 @@
 package com.jme3.gde.mcp;
 
+import com.jme3.gde.terraineditor.api.TerrainEditorAccess;
 import com.jme3.export.binary.BinaryExporter;
 import com.jme3.gde.core.assets.*;
 import com.jme3.gde.core.scene.*;
@@ -14,9 +15,13 @@ import org.openide.filesystems.*;
 import org.openide.loaders.DataObject;
 
 final class SceneDocuments {
-    static final Set<String> TOOLS = Set.of("list_scene_documents","open_scene","create_scene","save_scene_as","close_scene");
+    static final Set<String> TOOLS = Set.of("list_scene_documents","open_scene","open_terrain","create_terrain","close_terrain","create_scene","save_scene_as","close_scene");
     private static boolean composer(SceneRequest r) {
         return r!=null && r.isDisplayed() && r.getRequester() instanceof SceneComposerTopComponent;
+    }
+
+    private static boolean terrain(SceneRequest r) {
+        return r!=null && r.isDisplayed() && TerrainEditorAccess.owns(r.getRequester());
     }
 
     synchronized Object call(SceneApplication app,String name,Map<String,Object> args) throws Exception {
@@ -35,34 +40,39 @@ final class SceneDocuments {
             var m = p.getLookup().lookup(ProjectAssetManager.class);
             if (m!=null && m.getAssetFolder()!=null) projects.put(m.getAssetFolder().getPath(),m);
         }
-        if (current!=null && current.getRequester() instanceof SceneComposerTopComponent && current.getManager()!=null) projects.put(current.getManager().getAssetFolder().getPath(),current.getManager());
+        if (current!=null && (current.getRequester() instanceof SceneComposerTopComponent || TerrainEditorAccess.owns(current.getRequester())) && current.getManager()!=null) projects.put(current.getManager().getAssetFolder().getPath(),current.getManager());
         if (name.equals("list_scene_documents")) {
             var rows = new ArrayList<Object>();
             for (var e : projects.entrySet()) rows.add(Map.of("project",e.getKey(),"scenes",Arrays.asList(e.getValue().getModels(false))));
             var active = SceneTools.onEdt(() -> {
-                if (!composer(current) || current!=app.getCurrentSceneRequest()) return Map.of();
+                if ((!composer(current) && !terrain(current)) || current!=app.getCurrentSceneRequest()) return Map.of();
                 var rootType=SceneTools.render(app,() -> current.getDataObject().getLookup().lookup(AssetData.class)
                         .loadAsset().getClass().getSimpleName());
                 return Map.of("project",current.getManager().getAssetFolder().getPath(),"asset",key(current),"rootType",rootType,
+                        "editor",terrain(current) ? "Terrain Editor" : "Scene Composer",
                         "modified",current.getDataObject().isModified(),"writable",current.getDataObject().getPrimaryFile().canWrite());
             });
             return Map.of("projects",rows,"active",active);
         }
+        boolean createTerrain=name.equals("create_terrain");
+        boolean openTerrain = createTerrain || name.equals("open_terrain");
         String policy = (String)args.getOrDefault("onModified","cancel");
+        if (openTerrain && !policy.equals("cancel")) throw new IllegalArgumentException("Save the active editor first");
         if (!Set.of("save","discard","cancel").contains(policy)) throw new IllegalArgumentException("Invalid onModified policy");
-        if (name.equals("close_scene")) {
+        if (name.equals("close_scene") || name.equals("close_terrain")) {
+            boolean closeTerrain=name.equals("close_terrain");
             SceneTools.onEdt(() -> {
-                if (!composer(current)) throw new IllegalStateException("Open a Scene Composer document");
+                if (closeTerrain ? !terrain(current) : !composer(current)) throw new IllegalStateException("Open a document in the requested editor");
                 SceneTools.requireActive(app,current);
                 settle(app,current,policy);
                 app.closeScene(current);
                 return null;
             });
-            await(app,current,null);
+            await(app,current,null,false);
             return Map.of("closed",key(current));
         }
         var manager = args.containsKey("project") ? projects.get(SceneTools.string(args,"project"))
-                : composer(current) ? current.getManager() : null;
+                : (composer(current) || (openTerrain && terrain(current))) ? current.getManager() : null;
         if (manager==null) throw new IllegalArgumentException("Choose a project from list_scene_documents");
         if (name.equals("list_assets")) {
             var paths=new TreeSet<String>();
@@ -80,14 +90,17 @@ final class SceneDocuments {
         Path path = root.resolve(asset);
         if (!path.getParent().toRealPath().startsWith(root) || Files.isSymbolicLink(path))
             throw new IllegalArgumentException("Choose an existing folder inside the project");
-        boolean open = name.equals("open_scene");
-        if (open && composer(current) && manager==current.getManager() && asset.equals(key(current))) return Map.of("opened",asset);
+        boolean open = name.equals("open_terrain") || name.equals("open_scene");
+        if (open && (openTerrain ? terrain(current) : composer(current)) && manager==current.getManager() && asset.equals(key(current))) return Map.of("opened",asset);
         if (!open && Files.exists(path,LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(asset);
         // Prepare the destination before allowing any discard of the document being replaced.
         if (current!=null && current.getDataObject()!=null && current.getDataObject().isModified()
                 && policy.equals("cancel") && !name.equals("save_scene_as")) throw new IllegalStateException("Document has unsaved changes");
         byte[] bytes = null;
-        if (!open) {
+        List<String> createdFiles=List.of();
+        if (createTerrain) {
+            createdFiles=TerrainDocuments.create(app,current,manager,asset,args);
+        } else if (!open) {
             if (name.equals("save_scene_as")) {
                 if (!composer(current) || manager!=current.getManager()) throw new IllegalArgumentException("Save as in the active project");
                 bytes = SceneTools.render(app,() -> {
@@ -113,6 +126,13 @@ final class SceneDocuments {
         manager.deleteFromCache(doc.getAssetKey());
         Spatial model = doc.loadAsset();
         if (model==null) throw new IllegalStateException("Could not load "+asset);
+        if (openTerrain) {
+            // A detached model can be inspected before the Canvas has started rendering.
+            boolean hasTerrain = current != null && current.getDataObject() == doc
+                    ? SceneTools.render(app, () -> TerrainInspector.firstTerrain(model) != null)
+                    : TerrainInspector.firstTerrain(model) != null;
+            if (!hasTerrain) throw new IllegalArgumentException("The selected document contains no terrain");
+        }
         final byte[] snapshot = bytes;
         SceneTools.onEdt(() -> {
             if (app.getCurrentSceneRequest()!=current) throw new IllegalStateException("Document changed");
@@ -130,10 +150,12 @@ final class SceneDocuments {
                 viewer.open();
                 viewer.requestVisible();
             }
-            SceneComposerTopComponent.findInstance().openScene(model,doc,manager);
+            if (openTerrain) TerrainEditorAccess.open(model,doc,manager);
+            else SceneComposerTopComponent.findInstance().openScene(model,doc,manager);
             return null;
         });
-        await(app,current,doc);
+        await(app,current,doc,openTerrain);
+        if(createTerrain) return Map.of("opened",asset,"project",manager.getAssetFolder().getPath(),"outputs",createdFiles);
         return Map.of("opened",asset,"project",manager.getAssetFolder().getPath());
     }
     private static byte[] encode(Spatial model) throws Exception {
@@ -148,7 +170,10 @@ final class SceneDocuments {
         if (!scene.getDataObject().isModified()) return;
         switch (policy) {
             case "save" -> SceneTools.render(app,() -> {
-                try { scene.getDataObject().getLookup().lookup(AssetData.class).saveAsset(); }
+                try {
+                    if (terrain(scene)) TerrainEditorAccess.save(scene.getRequester());
+                    else scene.getDataObject().getLookup().lookup(AssetData.class).saveAsset();
+                }
                 catch (java.io.IOException e) { java.awt.EventQueue.invokeLater(() -> scene.getDataObject().setModified(true)); throw e; }
                 return null;
             });
@@ -156,12 +181,12 @@ final class SceneDocuments {
             default -> throw new IllegalStateException("Document has unsaved changes");
         }
     }
-    private static void await(SceneApplication app,SceneRequest previous,DataObject target) throws Exception {
+    private static void await(SceneApplication app,SceneRequest previous,DataObject target,boolean openTerrain) throws Exception {
         long end = System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
         do {
             if (SceneTools.onEdt(() -> {
                 var r=app.getCurrentSceneRequest();
-                return target==null ? r!=previous : composer(r) && r.getDataObject()==target;
+                return target==null ? r!=previous : (openTerrain ? terrain(r) : composer(r)) && r.getDataObject()==target;
             })) return;
             Thread.sleep(25);
         } while (System.nanoTime()<end);

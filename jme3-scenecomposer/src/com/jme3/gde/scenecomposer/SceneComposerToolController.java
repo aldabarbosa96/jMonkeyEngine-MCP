@@ -122,6 +122,8 @@ public class SceneComposerToolController extends SceneToolController {
         SceneApplication.getApplication().enqueue(new Callable<Void>() {
 
             public Void call() throws Exception {
+                // The viewport can render before this controller's first update.
+                onTopToolsNode.updateGeometricState();
                 overlayView.attachScene(onTopToolsNode);
                 return null;
             }
