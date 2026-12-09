@@ -19,7 +19,8 @@ final class SceneRequests {
         volatile String state;
         Entry(String tool, Map<String,Object> arguments, long expires) {
             this.tool = tool;
-            this.arguments = Map.copyOf(arguments);
+            // Map.copyOf rejects null values, and null is a valid argument (e.g. clearing a texture).
+            this.arguments = Collections.unmodifiableMap(new HashMap<>(arguments));
             this.expires = expires;
             boolean preparing = tool.equals("bake_light_probe") ||
                     tool.equals("process_scene") && "apply".equals(arguments.get("phase"));

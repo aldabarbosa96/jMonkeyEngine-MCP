@@ -3,7 +3,6 @@ package com.jme3.gde.mcp;
 import com.jme3.gde.core.scene.SceneApplication;
 import com.jme3.gde.core.scene.SceneRequest;
 import com.jme3.gde.core.undoredo.AbstractUndoableSceneEdit;
-import com.jme3.gde.core.undoredo.SceneUndoRedoManager;
 import com.jme3.gde.terraineditor.api.TerrainEditorAccess;
 import com.jme3.gde.terraineditor.api.TerrainPaint;
 import com.jme3.material.Material;
@@ -12,7 +11,6 @@ import com.jme3.terrain.geomipmap.TerrainGrid;
 import com.jme3.texture.Image;
 import com.jme3.texture.Texture;
 import java.util.*;
-import org.openide.util.Lookup;
 
 final class TerrainLayers {
     static final Map<String,Object> SLOT=Map.of("type","integer","minimum",0,"maximum",11);
@@ -36,8 +34,7 @@ final class TerrainLayers {
                 return Map.of("layer",slot);
             }
             if(!scene.getDataObject().getPrimaryFile().canWrite()) throw new IllegalStateException("Read-only terrain");
-            var history=Lookup.getDefault().lookup(SceneUndoRedoManager.class);
-            if(history==null) throw new IllegalStateException("Terrain history unavailable");
+            var history=SceneTools.sceneHistory();
             var edit=SceneTools.render(app,()->prepare(scene,name,slot,args));
             boolean refresh=!name.equals("paint_terrain");
             if(edit.changed) {

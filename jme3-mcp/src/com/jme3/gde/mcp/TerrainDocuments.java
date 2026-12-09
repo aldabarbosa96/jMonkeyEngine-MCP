@@ -5,7 +5,6 @@ import com.jme3.gde.core.assets.ProjectAssetManager;
 import com.jme3.gde.core.scene.SceneApplication;
 import com.jme3.gde.core.scene.SceneRequest;
 import com.jme3.gde.core.undoredo.AbstractUndoableSceneEdit;
-import com.jme3.gde.core.undoredo.SceneUndoRedoManager;
 import com.jme3.gde.terraineditor.api.TerrainEditorAccess;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
@@ -13,7 +12,6 @@ import com.jme3.terrain.geomipmap.TerrainGrid;
 import com.jme3.terrain.geomipmap.TerrainQuad;
 import java.io.ByteArrayOutputStream;
 import java.util.*;
-import org.openide.util.Lookup;
 
 final class TerrainDocuments {
     static final Map<String,String> OPERATIONS=Map.of("rename_terrain","renameTerrain","set_terrain_lod","terrainProperties",
@@ -108,8 +106,7 @@ final class TerrainDocuments {
         SceneRequests.commit();
         return SceneTools.onEdt(()->{
             SceneTools.requireActive(app,scene);
-            var history=Lookup.getDefault().lookup(SceneUndoRedoManager.class);
-            if(history==null) throw new IllegalStateException("Terrain history unavailable");
+            var history=SceneTools.sceneHistory();
             var change=prepared.change();
             SceneTools.render(app,()->{
                 prepared.verify().run();

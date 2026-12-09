@@ -50,7 +50,7 @@ final class SceneTools implements ToolCatalog.Handler {
                 if (find((Node)scene.getRootNode(),string(args,"root"))!=scene.getRootNode()) throw new IllegalStateException("Scene changed");
                 return null;
             });
-            var h=Lookup.getDefault().lookup(SceneUndoRedoManager.class);
+            var h=sceneHistory();
             if (name.equals("undo_scene")) h.undo();
             if (name.equals("redo_scene")) h.redo();
             return Map.of("canUndo",h.canUndo(),"canRedo",h.canRedo(),"undoLabel",h.getUndoPresentationName(),"redoLabel",h.getRedoPresentationName());
@@ -303,8 +303,7 @@ final class SceneTools implements ToolCatalog.Handler {
         // transaction before publishing its undo record or accepting a scene switch.
         return onEdt(() -> {
             if (app.getCurrentSceneRequest() != scene) throw new IllegalStateException("Scene changed");
-            var manager = Lookup.getDefault().lookup(SceneUndoRedoManager.class);
-            if (manager == null) throw new IllegalStateException("Scene undo manager unavailable");
+            var manager = sceneHistory();
             var asset = editableAsset(scene);
             if (prepared!=null || SceneAnimation.EDITS.contains(name) || SceneMedia.EDITS.contains(name) || SceneControls.EDITS.contains(name) || SceneProperties.EDITS.contains(name) || name.equals("replace_model_link") || material != null || bake != null) {
                 var target = render(app, () -> find((Node) scene.getRootNode(), string(args, "id")));
@@ -650,6 +649,16 @@ final class SceneTools implements ToolCatalog.Handler {
 
     static void requireActive(SceneApplication app, SceneRequest request) {
         if (!request.isDisplayed() || app.getCurrentSceneRequest() != request) throw new IllegalStateException("Scene changed");
+    }
+
+    /**
+     * jme3-core registers the scene history only as an {@code UndoRedo} service, so a lookup by its
+     * concrete class finds nothing until something has asked for {@code UndoRedo} (e.g. Scene Composer).
+     */
+    static SceneUndoRedoManager sceneHistory() {
+        for (var history : Lookup.getDefault().lookupAll(org.openide.awt.UndoRedo.class))
+            if (history instanceof SceneUndoRedoManager manager) return manager;
+        throw new IllegalStateException("Scene undo manager unavailable");
     }
 
     static <T> T onEdt(Callable<T> action) throws Exception {

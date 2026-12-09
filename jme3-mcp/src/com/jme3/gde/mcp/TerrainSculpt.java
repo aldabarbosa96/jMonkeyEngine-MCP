@@ -3,7 +3,6 @@ package com.jme3.gde.mcp;
 import com.jme3.gde.core.scene.SceneApplication;
 import com.jme3.gde.core.scene.SceneRequest;
 import com.jme3.gde.core.undoredo.AbstractUndoableSceneEdit;
-import com.jme3.gde.core.undoredo.SceneUndoRedoManager;
 import com.jme3.gde.terraineditor.api.TerrainBrush;
 import com.jme3.gde.terraineditor.api.TerrainEditorAccess;
 import com.jme3.math.Vector2f;
@@ -11,7 +10,6 @@ import com.jme3.math.Vector3f;
 import com.jme3.terrain.geomipmap.TerrainGrid;
 import com.jme3.terrain.geomipmap.TerrainQuad;
 import java.util.*;
-import org.openide.util.Lookup;
 
 final class TerrainSculpt {
     static final Map<String,Object> POINT = Map.of("type","array","minItems",2,"maxItems",2,
@@ -35,8 +33,7 @@ final class TerrainSculpt {
             if (scene == null || !TerrainEditorAccess.owns(scene.getRequester()))
                 throw new IllegalStateException("Open a document in Terrain Editor");
             SceneTools.requireActive(app,scene);
-            var history = Lookup.getDefault().lookup(SceneUndoRedoManager.class);
-            if (history == null) throw new IllegalStateException("Terrain history unavailable");
+            var history = SceneTools.sceneHistory();
             if (name.equals("sculpt_terrain")) {
                 if (!scene.getDataObject().getPrimaryFile().canWrite()) throw new IllegalStateException("Read-only terrain document");
                 var edit = SceneTools.render(app, () -> stroke(scene,args));
