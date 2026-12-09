@@ -46,6 +46,7 @@ jobs:
           [Runtime.InteropServices.NativeLibrary]::Free([Runtime.InteropServices.NativeLibrary]::Load($driver))
           $driverDir >> $env:GITHUB_PATH
           "SDL_OPENGL_LIBRARY=$driver" >> $env:GITHUB_ENV
+          "SDL_EGL_LIBRARY=$driverDir\libEGL.dll" >> $env:GITHUB_ENV
           "JAVA_TOOL_OPTIONS=-Dorg.lwjgl.opengl.libname=$driver" >> $env:GITHUB_ENV
 
       - name: Verify the three packaged editors
@@ -53,6 +54,8 @@ jobs:
           # The hosted VM has neither an audio endpoint nor a hardware GL context.
           ALSOFT_DRIVERS: 'null'
           GALLIUM_DRIVER: llvmpipe
+          SDL_VIDEO_DRIVER: offscreen
+          SDL_VIDEO_FORCE_EGL: '1'
         run: |
           $zip = @(Get-ChildItem build/distributions/*-windows-x64.zip)
           if ($zip.Count -ne 1) { throw 'Expected one Windows archive' }
