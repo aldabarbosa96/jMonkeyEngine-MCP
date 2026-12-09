@@ -71,7 +71,7 @@ public final class Launcher {
             }
         };
         var stdio = new StdioServerTransportProvider(mapper, input, System.out, 32 * 1024 * 1024);
-        var spec = McpServer.sync(stdio).serverInfo("jme3-mcp", "0.4.0").requestTimeout(TIMEOUT);
+        var spec = McpServer.sync(stdio).serverInfo("jme3-mcp", version()).requestTimeout(TIMEOUT);
         try (var stream = Launcher.class.getResourceAsStream("/tools.json")) {
             for (var tool : mapper.readValue(stream.readAllBytes(), Tool[].class)) {
                 spec.toolCall(tool, (exchange, request) -> bridge.call(request));
@@ -81,5 +81,11 @@ public final class Launcher {
         eof.await();
         bridge.disconnect();
         server.close();
+    }
+
+    // Implementation-Version is set by the mcpLauncher task from the module manifest.
+    static String version() {
+        String revision = Launcher.class.getPackage().getImplementationVersion();
+        return revision == null ? "dev" : "r" + revision;
     }
 }

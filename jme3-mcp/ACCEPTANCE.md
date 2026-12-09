@@ -1,6 +1,6 @@
 # Aceptación de Scene Composer
 
-Esta matriz corresponde al SDK `01ad0393`, el módulo `com.jme3.gde.mcp/1` versión `3.10.0.8` y el servidor MCP `0.3.0`. La plataforma de aceptación es Windows 11 amd64, OpenJDK 25.0.5.1 y NVIDIA GeForce RTX 4070 SUPER con el controlador 616.64. AWT Panel usa OpenGL 3.2 y LWJGL Canvas usa OpenGL 4.6. Linux, macOS y otras GPU quedan sin certificar.
+Esta matriz corresponde al SDK `01ad0393`, el módulo `com.jme3.gde.mcp/1` versión `3.10.0.8` y el servidor MCP `r20` (la revisión `OpenIDE-Module-Implementation-Version` del manifest, que también identifican el lanzador y el ZIP de distribución). La plataforma de aceptación es Windows 11 amd64, OpenJDK 25.0.5.1 y NVIDIA GeForce RTX 4070 SUPER con el controlador 616.64. AWT Panel usa OpenGL 3.2 y LWJGL Canvas usa OpenGL 4.6. Linux, macOS y otras GPU quedan sin certificar.
 
 | Prueba reproducible | Criterio |
 | --- | --- |

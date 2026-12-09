@@ -56,7 +56,7 @@ final class LocalServer implements AutoCloseable {
         var transport = HttpServletStatelessServerTransport.builder().messageEndpoint("/mcp")
                 // store_material_texture accepts PNGs up to 12 MiB, i.e. 16 MiB of base64 plus the JSON-RPC envelope.
                 .maxRequestSize(17 * 1024 * 1024).build();
-        var builder = McpServer.sync(transport).serverInfo("jme3-mcp", "0.3.0");
+        var builder = McpServer.sync(transport).serverInfo("jme3-mcp", version());
         new ToolCatalog().register(builder, handler);
         mcp = builder.build();
         try {
@@ -91,5 +91,11 @@ final class LocalServer implements AutoCloseable {
                 Logger.getLogger(getClass().getName()).log(Level.WARNING, "MCP shutdown failed", ex);
             }
         }
+    }
+
+    // Same revision as the launcher and the distribution ZIP: OpenIDE-Module-Implementation-Version.
+    static String version() {
+        var module = org.openide.modules.Modules.getDefault().ownerOf(LocalServer.class);
+        return module == null || module.getImplementationVersion() == null ? "dev" : "r" + module.getImplementationVersion();
     }
 }

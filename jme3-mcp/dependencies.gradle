@@ -44,6 +44,8 @@ tasks.register('mcpNbm') {
     }
 }
 
+// Single MCP revision: the module manifest. The launcher, server info and ZIP name derive from it.
+def mcpRevision = file('jme3-mcp/manifest.mf').readLines().find { it.startsWith('OpenIDE-Module-Implementation-Version:') }.split(':')[1].trim()
 def launcherDir = layout.buildDirectory.dir('launcher')
 def launcherClasses = layout.buildDirectory.dir('mcp-launcher-classes')
 def catalogDir = layout.buildDirectory.dir('mcp-catalog')
@@ -84,7 +86,7 @@ tasks.register('mcpLauncher', Jar) {
     destinationDirectory = launcherDir
     from launcherClasses
     from catalogDir
-    manifest.attributes('Main-Class': 'com.jme3.launcher.Launcher',
+    manifest.attributes('Main-Class': 'com.jme3.launcher.Launcher', 'Implementation-Version': mcpRevision,
             'Class-Path': launcherLibraries.files.collect { 'lib/' + it.name }.sort().join(' '))
 }
 
@@ -92,7 +94,7 @@ tasks.register('mcpDistribution', Zip) {
     group = 'distribution'
     description = 'Packages the seven SDK plugins and their installation and acceptance guides.'
     dependsOn 'mcpNbm', 'mcpLauncher'
-    archiveFileName.set("jme3-mcp-${project.jmeVersion}-r20.zip")
+    archiveFileName.set("jme3-mcp-${project.jmeVersion}-r${mcpRevision}.zip")
     destinationDirectory.set(layout.buildDirectory.dir('distributions'))
     duplicatesStrategy = DuplicatesStrategy.FAIL
     preserveFileTimestamps = false
