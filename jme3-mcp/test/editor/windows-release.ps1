@@ -1,5 +1,5 @@
 # PowerShell 7. Uses only the extracted release at runtime, with disposable SDK and client profiles.
-param([Parameter(Mandatory)][string]$Archive)
+param([Parameter(Mandatory)][string]$Archive, [switch]$KeepInstall)
 $ErrorActionPreference = 'Stop'
 $zip = (Resolve-Path -LiteralPath $Archive).Path
 $expected = (Get-Content -LiteralPath "$zip.sha256" -Raw).Split(' ')[0]
@@ -14,7 +14,9 @@ try {
         }
     }
 } finally { $contents.Dispose() }
-$run = Join-Path ([IO.Path]::GetTempPath()) ('jme package ' + [guid]::NewGuid().ToString('N'))
+$tempRoot = (Get-Item -LiteralPath ([IO.Path]::GetTempPath())).FullName
+$runName = 'jme package ' + [guid]::NewGuid().ToString('N')
+$run = (New-Item -ItemType Directory -Path (Join-Path $tempRoot $runName)).FullName
 $bundle = Join-Path $run 'Windows x64'
 [IO.Compression.ZipFile]::ExtractToDirectory($zip, $bundle)
 $env:CODEX_HOME = (New-Item -ItemType Directory "$run/codex").FullName
@@ -25,6 +27,7 @@ $env:JAVA_HOME = ''
 $prefs = New-Item -ItemType Directory -Force "$env:JME_SDK_USERDIR/config/Preferences/com/jme3/gde"
 $projects = New-Item -ItemType Directory "$run/projects"
 @("projects_path=$($projects.FullName.Replace('\','/'))",'use_lwjgl_canvas=false') | Set-Content "$prefs/core.properties" -Encoding utf8NoBOM
+$passed = $false
 Push-Location $bundle
 try {
     foreach ($client in 'codex','claude') {
@@ -97,6 +100,7 @@ try {
     if ($sample.samples.Count -ne 1 -or $sample.samples[0].height -ne 8) { throw 'Terrain lost its sculpted height after reopening' }
     $null = Invoke-EditorTool close_terrain
     Write-Output "PASS: package inventory, both registrations, $($tools.Count) tools, scene node, material parameter and terrain height persisted."
+    $passed = $true
 } catch {
     $log = Join-Path $env:JME_SDK_USERDIR 'var/log/messages.log'
     if (Test-Path -LiteralPath $log) {
@@ -110,5 +114,19 @@ try {
         Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:JME_SDK_USERDIR) } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }
     Pop-Location
-    Write-Output "Test installation: $run"
+    # The extracted release is about 1.4 GB. Keep it only to inspect a failure, or when asked.
+    if ($passed -and !$KeepInstall) {
+        $target = Get-Item -LiteralPath $run
+        if ($target.Name -cne $runName -or $target.Parent.FullName -ne $tempRoot.TrimEnd('\') -or
+                ($target.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Unexpected cleanup directory: $run"
+        }
+        for ($attempt = 0; $attempt -lt 10 -and (Test-Path -LiteralPath $run); $attempt++) {
+            Remove-Item -LiteralPath $run -Recurse -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $run) { Start-Sleep -Seconds 1 }
+        }
+        if (Test-Path -LiteralPath $run) { Write-Warning "Could not remove test installation: $run" }
+    } else {
+        Write-Output "Test installation: $run"
+    }
 }

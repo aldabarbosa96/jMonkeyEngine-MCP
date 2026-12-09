@@ -10,7 +10,7 @@ Descarga el archivo que termina en `-windows-x64.zip` y extrae todo su contenido
 
 Con `JAVA_HOME` apuntando a un JDK 25 de Windows x64, ejecuta `.\gradlew.bat mcpWindowsRelease`. El paquete se construye con el ensamblado de distribución del SDK. En `build/distributions` se generan el ZIP, su `.sha256` y el texto `-notes.md` para la release de GitHub. Al subir una etiqueta `mcp-rN` que coincida con la revisión del paquete, GitHub Actions compila y prueba el ZIP en Windows antes de publicarlo. Puedes ejecutar el workflow **Windows MCP release** manualmente para validar una revisión sin publicarla. El ZIP de complementos para instalaciones existentes se genera con `mcpDistribution`.
 
-Para comprobar el ZIP en Windows con ambos clientes CLI instalados, ejecuta `pwsh -File jme3-mcp/test/editor/windows-release.ps1 -Archive <ruta-al-zip>`. La prueba extrae el paquete fuera del repositorio, registra los clientes con configuraciones temporales y comprueba que un nodo de escena, un parámetro de material y una altura de terreno se conservan al guardar, cerrar y reabrir sus documentos con el SDK incluido.
+Para comprobar el ZIP en Windows con ambos clientes CLI instalados, ejecuta `pwsh -File jme3-mcp/test/editor/windows-release.ps1 -Archive <ruta-al-zip>`. La prueba extrae el paquete fuera del repositorio, registra los clientes con configuraciones temporales y comprueba que un nodo de escena, un parámetro de material y una altura de terreno se conservan al guardar, cerrar y reabrir sus documentos con el SDK incluido. La instalación de prueba ocupa unos 1,4 GB en la carpeta temporal: se borra si la prueba pasa y se conserva si falla. `-KeepInstall` la conserva también cuando pasa.
 
 ## Conectar el puente Java desde el código fuente
 
