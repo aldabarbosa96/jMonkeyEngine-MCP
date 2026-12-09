@@ -35,4 +35,14 @@ installers/macos-x64/jdk-x64_macos.tar.gz
 installers/windows-x64/jdk-x64_windows.zip
 installers/macos-aarch64/jdk-aarch64_macos.tar.gz
 installers/linux-aarch64/jdk-aarch64_linux.tar.gz
+
+# Copied in by the build (copyTestSources, copyProjectTestData)
+/JME3TestsTemplate/src/
+/JME3TestsTemplateAndroid/src/
+/jme3-project-testdata/release/
+
+# Local example projects kept out of the repository
 /examples/
+
+# Crash dumps from Git for Windows tools
+*.stackdump
