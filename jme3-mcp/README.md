@@ -2,7 +2,17 @@
 
 Servidor MCP integrado en jMonkeyEngine SDK. Un cliente conectado puede editar la escena abierta en Scene Composer, consultar materiales y editar sus colores y parámetros escalares en Material Editor y abrir, inspeccionar, medir, esculpir y pintar terrenos en Terrain Editor. El MCP abre y crea archivos `.j3o` de proyecto. Una raíz `Node` admite edición de jerarquía. En un `.j3o` con raíz `Geometry` se pueden editar las propiedades de la geometría persistente. Cada edición de escena aparece en el historial compartido del editor.
 
-## Conectar el puente Java desde Codex o Claude Code
+## Instalar en Windows desde una release
+
+Descarga el archivo que termina en `-windows-x64.zip` y extrae todo su contenido en una carpeta permanente. Incluye la aplicación SDK, Java 25, los tres editores y el MCP instalado. Ejecuta `.\Connect-MCP.cmd codex` o `.\Connect-MCP.cmd claude` desde esa carpeta y abre un chat nuevo. El ZIP pequeño de plugins sirve para instalaciones existentes de un SDK compatible. [Guía de Windows](https://github.com/aldabarbosa96/jMonkeyEngine-MCP/blob/main/jme3-mcp/windows/README.md)
+
+### Preparar una release de Windows
+
+Con `JAVA_HOME` apuntando a un JDK 25 de Windows x64, ejecuta `.\gradlew.bat mcpWindowsRelease`. El paquete se construye con el ensamblado de distribución del SDK. En `build/distributions` se generan el ZIP, su `.sha256` y el texto `-notes.md` para la release de GitHub. Usa una etiqueta con el prefijo `mcp-` para esta distribución independiente. El ZIP de complementos para instalaciones existentes se genera con `mcpDistribution`.
+
+Para comprobar el ZIP en Windows con ambos clientes CLI instalados, ejecuta `pwsh -File jme3-mcp/test/editor/windows-release.ps1 -Archive <ruta-al-zip>`. La prueba extrae el paquete fuera del repositorio, registra los clientes con configuraciones temporales y abre una escena generada en un proyecto temporal mediante el Java y el editor incluidos.
+
+## Conectar el puente Java desde el código fuente
 
 Compila con un JDK 25. El lanzador anuncia el catálogo de los tres editores por stdio. Consultar las herramientas deja el SDK cerrado. La primera llamada arranca el SDK o se conecta a la ventana que ya usa el mismo perfil.
 

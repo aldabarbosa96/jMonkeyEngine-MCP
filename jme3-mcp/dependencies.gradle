@@ -106,3 +106,68 @@ tasks.register('mcpDistribution', Zip) {
     from(launcherDir) { include 'jme-mcp.jar', 'lib/*'; into 'launcher' }
     from('license-jme.txt')
 }
+
+// Use the SDK's own distribution target so the release contains the enabled
+// NetBeans clusters and native launchers, without the development user profile.
+def windowsSdkZip = layout.buildDirectory.file('mcp-windows-sdk/jmonkeyplatform.zip')
+tasks.register('mcpWindowsSdk') {
+    dependsOn 'buildSdk'
+    inputs.dir(layout.buildDirectory.dir('cluster'))
+    inputs.files('build.xml', 'nbproject/platform.properties', 'nbproject/project.properties')
+    outputs.file(windowsSdkZip)
+    doLast {
+        ant.ant(dir: '.', antfile: 'build.xml', target: 'build-zip-for-installer', inheritAll: false) {
+            property(name: 'dist.dir', value: windowsSdkZip.get().asFile.parent)
+        }
+    }
+}
+
+tasks.register('mcpWindowsDistribution', Zip) {
+    group = 'distribution'
+    description = 'Packages the ready-to-use Windows x64 SDK, MCP bridge and JDK.'
+    dependsOn 'mcpWindowsSdk', 'mcpLauncher'
+    archiveFileName.set("jme3-mcp-${project.jmeVersion}-r${mcpRevision}-windows-x64.zip")
+    destinationDirectory.set(layout.buildDirectory.dir('distributions'))
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    def jdk = file(providers.gradleProperty('windowsJdkHome').getOrElse(System.getProperty('java.home')))
+    doFirst {
+        def metadata = new Properties()
+        new File(jdk, 'release').withReader { metadata.load(it) }
+        if (metadata.OS_NAME != '"Windows"' || metadata.OS_ARCH != '"x86_64"' ||
+                !(metadata.JAVA_VERSION ==~ /"25([.+-].*)?"/) || !new File(jdk, 'bin/javac.exe').isFile())
+            throw new GradleException('Set -PwindowsJdkHome to an unpacked Windows x64 JDK 25')
+    }
+    from({ zipTree(windowsSdkZip.get().asFile) }) {
+        filesMatching('jmonkeyplatform/etc/jmonkeyplatform.conf') {
+            filter { line -> line.replace('/dev"', '/mcp-windows"') }
+        }
+    }
+    from(jdk) { into 'jmonkeyplatform/jdk' }
+    from(launcherDir) { include 'jme-mcp.jar', 'lib/*'; into 'launcher' }
+    from('jme3-mcp/windows') { include 'Connect-MCP.cmd', 'README.md' }
+    from('license-jme.txt')
+    from('netbeans') { include 'LICENSE', 'NOTICE', 'licenses/**'; into 'licenses/netbeans' }
+}
+
+tasks.register('mcpWindowsRelease') {
+    group = 'distribution'
+    description = 'Prepares the Windows ZIP, checksum and GitHub release notes.'
+    def archive = tasks.named('mcpWindowsDistribution', Zip).flatMap { it.archiveFile }
+    dependsOn 'mcpWindowsDistribution'
+    inputs.file(archive)
+    inputs.file('jme3-mcp/windows/RELEASE.md')
+    def checksum = archive.map { new File(it.asFile.path + '.sha256') }
+    def notes = archive.map { new File(it.asFile.path.replaceFirst(/\.zip$/, '-notes.md')) }
+    outputs.files(checksum, notes)
+    doLast {
+        def zip = archive.get().asFile
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        zip.withInputStream { input ->
+            new java.security.DigestInputStream(input, digest).transferTo(OutputStream.nullOutputStream())
+        }
+        checksum.get().setText(digest.digest().encodeHex().toString() + '  ' + zip.name + '\n', 'UTF-8')
+        notes.get().setText(file('jme3-mcp/windows/RELEASE.md').getText('UTF-8'), 'UTF-8')
+    }
+}

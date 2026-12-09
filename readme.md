@@ -1,13 +1,18 @@
 # jMonkeyEngine MCP
 
-An open-source MCP server for the native jMonkeyEngine SDK editors. Build 3D scenes in Scene Composer and edit materials in Material Editor from Codex or Claude Code. The server uses authenticated Streamable HTTP on localhost. Changes appear in the SDK and use the editors' native persistence and undo history.
+Use Codex or Claude Code to work in three native jMonkeyEngine SDK editors. The Java bridge exposes the tools over stdio, starts the SDK on the first editor operation and reuses an open window with the same profile. Changes appear in the editor. Local authentication is automatic.
 
 | Editor | What you can do |
 | --- | --- |
 | [Scene Composer](jme3-mcp/SCENE_COMPOSER.md) | Build scene hierarchies, manipulate geometry, configure lights, physics, audio and animation, process assets and capture the viewport. |
 | [Material Editor](jme3-mcp/MATERIAL_EDITOR.md) | Edit and preview project materials, assign textures, modify render states and apply revision-checked batches to the source document. |
+| [Terrain Editor](jme3-mcp/TERRAIN_EDITOR.md) | Open and create terrain, sculpt heights, paint texture layers and sample the result in the native editor. |
 
-[Install and connect a client](jme3-mcp/README.md) · [Acceptance tests](jme3-mcp/ACCEPTANCE.md)
+## Install on Windows x64
+
+The Windows release asset ends in **`-windows-x64.zip`**. It contains the SDK desktop application, the installed MCP plugin, the Java launcher and JDK 25. Extract it to a permanent folder and run `.\Connect-MCP.cmd codex` or `.\Connect-MCP.cmd claude` from that folder. You only need your chosen client installed. The smaller plugin ZIP is for users with a compatible SDK already installed.
+
+[MCP releases](https://github.com/aldabarbosa96/jMonkeyEngine-MCP/releases) · [Windows setup and first scene](jme3-mcp/windows/README.md) · [Build from source](jme3-mcp/README.md) · [Acceptance tests](jme3-mcp/ACCEPTANCE.md)
 
 ## Upstream jMonkeyEngine SDK
 
