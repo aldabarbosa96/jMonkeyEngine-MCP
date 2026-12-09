@@ -1,4 +1,4 @@
-param([ValidateSet('panel','canvas')][string]$Viewport = 'panel', [switch]$SceneComposerOnly, [switch]$MediaOnly, [switch]$ProcessingOnly, [switch]$WithoutNavigation, [switch]$ReliabilityOnly, [switch]$Packaged, [switch]$ClientAcceptance, [string]$UpdateFrom, [switch]$OccupiedPort, [switch]$TerrainDocumentsOnly, [switch]$TerrainAcceptance, [switch]$TerrainUpgrade, [switch]$TerrainOnly, [switch]$MaterialOnly, [switch]$MaterialDocumentsOnly, [switch]$MaterialMapsOnly)
+param([ValidateSet('panel','canvas')][string]$Viewport = 'panel', [switch]$SceneComposerOnly, [switch]$MediaOnly, [switch]$ProcessingOnly, [switch]$WithoutNavigation, [switch]$ReliabilityOnly, [switch]$Packaged, [switch]$ClientAcceptance, [string]$UpdateFrom, [switch]$OccupiedPort, [switch]$TerrainDocumentsOnly, [switch]$TerrainAcceptance, [switch]$TerrainUpgrade, [switch]$TerrainOnly, [switch]$MaterialOnly, [switch]$MaterialDocumentsOnly, [switch]$MaterialMapsOnly, [switch]$KeepRun, [ValidateRange(1,1000)][int]$KeepRuns = 10)
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'Use PowerShell 7 or later.' }
 $root = (Resolve-Path "$PSScriptRoot/../../..").Path
@@ -6,7 +6,14 @@ $jdk = Join-Path $env:JAVA_HOME 'bin'
 $cluster = Join-Path $root 'build/cluster'
 $module = Join-Path $cluster 'modules/com-jme3-gde-mcp.jar'
 if (!(Test-Path $module)) { throw 'Build the SDK with gradlew.bat buildSdk first.' }
-$run = Join-Path $root ("jme3-mcp/build/regression/" + [Guid]::NewGuid().ToString('N'))
+$regression = Join-Path $root 'jme3-mcp/build/regression'
+# Each run holds a full editor profile (and a packaged SDK for distribution checks). Keep only the newest ones.
+if (Test-Path $regression) {
+    Get-ChildItem -LiteralPath $regression -Directory | Sort-Object CreationTimeUtc -Descending |
+        Select-Object -Skip ($KeepRuns - 1) | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+}
+$run = Join-Path $regression ([Guid]::NewGuid().ToString('N'))
+$passed = $false
 $sourceCluster=$cluster
 $previousPlugins=$null
 if($UpdateFrom -and [IO.Path]::GetExtension($UpdateFrom) -eq '.zip'){
@@ -130,8 +137,15 @@ try {
     $report
     $expected = if ($TerrainAcceptance) { 'PASS TERRAIN ACCEPTANCE' } elseif ($TerrainDocumentsOnly) { 'PASS TERRAIN DOCUMENTS' } elseif ($TerrainOnly) { 'PASS TERRAIN EDITOR' } elseif ($MaterialMapsOnly) { 'PASS MATERIAL MAPS' } elseif ($MaterialDocumentsOnly) { 'PASS MATERIAL DOCUMENTS' } elseif ($MaterialOnly) { 'PASS MATERIAL EDITOR' } elseif ($UpdateFrom) { 'PASS DISTRIBUTION' } elseif ($ReliabilityOnly) { 'PASS RELIABILITY' } elseif ($ProcessingOnly) { 'PASS PROCESSING' } elseif ($MediaOnly) { 'PASS MEDIA AND ANIMATION' } elseif ($SceneComposerOnly) { 'PASS SCENE COMPOSER' } else { 'PASS ALL' }
     if ($report[-1] -ne $expected -or $process.ExitCode -ne 0) { throw "Editor regression failed. See $run" }
+    $passed = $true
 } finally {
     $listener.Stop()
     if (!$process.HasExited) { $process.Kill($true) }
     $process.Dispose()
+    # A passing run keeps its logs, scenes and captures; the rebuildable SDK copy and caches go. Failed runs stay whole.
+    if ($passed -and !$KeepRun) {
+        foreach ($heavy in 'sdk-cluster', 'baseline', 'modules', 'classes', 'var/cache') {
+            Remove-Item -LiteralPath (Join-Path $run $heavy) -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
 }

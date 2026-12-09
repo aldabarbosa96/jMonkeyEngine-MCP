@@ -16,18 +16,32 @@ public final class Installer extends ModuleInstall {
 
     private static synchronized void enable() {
         String token = System.getenv("JME_MCP_TOKEN");
-        if (token == null || token.isBlank()) return;
         enabled = true;
-        RequestProcessor.getDefault().post(() -> start(token));
+        if (token != null && !token.isBlank()) RequestProcessor.getDefault().post(() -> start(token));
     }
 
-    private static synchronized void start(String token) {
-        if (!enabled || server!=null) return;
+    static synchronized LocalServer forLauncher() throws Exception {
+        if (!enabled) throw new IllegalStateException("MCP module is disabled");
+        if (server == null) {
+            String configured = System.getenv("JME_MCP_TOKEN");
+            server = create(configured == null || configured.isBlank() ? null : configured);
+        }
+        return server;
+    }
+
+    private static LocalServer create(String token) throws Exception {
         Thread thread = Thread.currentThread();
         ClassLoader previous = thread.getContextClassLoader();
         try {
             thread.setContextClassLoader(Installer.class.getClassLoader());
-            server = new LocalServer(token, Places.getCacheSubdirectory("jme3-mcp"), new SceneTools());
+            return new LocalServer(token, Places.getCacheSubdirectory("jme3-mcp"), new SceneTools());
+        } finally { thread.setContextClassLoader(previous); }
+    }
+
+    private static synchronized void start(String token) {
+        if (!enabled || server!=null) return;
+        try {
+            server = create(token);
         } catch (Exception ex) {
             for(Throwable cause=ex;cause!=null;cause=cause.getCause()) {
                 if(cause instanceof java.net.BindException) {
@@ -37,8 +51,6 @@ public final class Installer extends ModuleInstall {
                 }
             }
             Logger.getLogger(Installer.class.getName()).log(Level.SEVERE, "MCP startup failed", ex);
-        } finally {
-            thread.setContextClassLoader(previous);
         }
     }
 

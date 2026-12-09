@@ -36,4 +36,5 @@ try{
 }finally{
     Pop-Location
     $env:JME_MCP_TOKEN=$oldToken
+    Remove-Item -LiteralPath $work.FullName -Recurse -Force -ErrorAction SilentlyContinue
 }

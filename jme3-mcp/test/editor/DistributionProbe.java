@@ -93,13 +93,13 @@ final class DistributionProbe {
                     Probe.call(client,"sculpt_terrain",java.util.Map.of("brush","level","height",8,"precise",true,"radius",4,"strength",1,"points",java.util.List.of(java.util.List.of(8,8))));
                     Probe.call(client,"close_terrain",java.util.Map.of("onModified","save"));
                 }else{
-                    check("18".equals(Modules.getDefault().findCodeNameBase(MODULE).getImplementationVersion()),"Active r18 implementation");
+                    check("20".equals(Modules.getDefault().findCodeNameBase(MODULE).getImplementationVersion()),"Active r20 implementation");
                     Probe.call(client,"open_terrain",document);
                     var samples=(java.util.List<?>)Probe.call(client,"sample_terrain_heights",java.util.Map.of("points",java.util.List.of(java.util.List.of(8,8)))).get("samples");
                     check(((Number)((java.util.Map<?,?>)samples.getFirst()).get("height")).floatValue()==8,"r17 terrain persisted after update");
                     Probe.call(client,"set_terrain_lod",java.util.Map.of("multiplier",3));
                     Probe.call(client,"close_terrain",java.util.Map.of("onModified","save"));
-                    log.println("PASS reopened and edited r17 terrain in r18");
+                    log.println("PASS reopened and edited r17 terrain in r20");
                 }
                 Probe.call(client,"open_scene",java.util.Map.of("project",manager.getAssetFolder().getPath(),"asset","Upgrade.j3o"));
             }

@@ -17,6 +17,18 @@ final class ToolCatalog {
             "items", Map.of("type", "number"));
 
     private final SceneRequests requests = new SceneRequests();
+    private final List<Tool> exported;
+
+    ToolCatalog() { this(null); }
+    ToolCatalog(List<Tool> exported) { this.exported = exported; }
+
+    // Build-time entry point. Listing tools over stdio must work before NetBeans starts.
+    public static void main(String[] args) throws Exception {
+        var tools = new java.util.ArrayList<Tool>();
+        new ToolCatalog(tools).register(null, (name, arguments) -> null);
+        tools.sort(java.util.Comparator.comparing(Tool::name));
+        java.nio.file.Files.write(java.nio.file.Path.of(args[0]), McpJsonDefaults.getMapper().writeValueAsBytes(tools));
+    }
 
     void register(McpServer.StatelessSyncSpecification server, Handler handler) {
         for(String name : List.of("get_scene_request","cancel_scene_request"))
@@ -337,14 +349,23 @@ final class ToolCatalog {
             fields.put("requestId",Map.of("type","string","format","uuid","description","Retry key, used together with expiresAt"));
             fields.put("expiresAt",Map.of("type","integer","description","Unix milliseconds, at most ten minutes ahead"));
         }
-        Map<String, Object> schema = Map.of("type", "object", "properties", fields,
-                "required", List.of(required), "additionalProperties", false);
+        boolean opensDocument = List.of("open_scene", "open_material", "open_terrain").contains(name);
+        var schema = new java.util.LinkedHashMap<String,Object>();
+        schema.put("type", "object");
+        schema.put("properties", fields);
+        schema.put("additionalProperties", false);
+        if (opensDocument) {
+            fields.put("path", Map.of("type","string","description","Absolute path; opens the owning SDK project automatically."));
+            // Some MCP hosts require a plain object schema at the top level.
+            description += " Supply either an absolute path, or asset with optional project.";
+        } else schema.put("required", List.of(required));
         var tool = Tool.builder(name, schema).description(description).build();
+        if (exported != null) { exported.add(tool); return; }
         server.toolCall(tool, (exchange, request) -> {
             var result = CallToolResult.builder();
             try {
                 var args = request.arguments() == null ? Map.<String, Object>of() : request.arguments();
-                if (!fields.keySet().containsAll(args.keySet()) || !args.keySet().containsAll(List.of(required))) {
+                if (!fields.keySet().containsAll(args.keySet()) || !(opensDocument && args.containsKey("path")) && !args.keySet().containsAll(List.of(required))) {
                     throw new IllegalArgumentException("Unexpected or missing argument for " + name);
                 }
                 if(tracked && (args.containsKey("requestId") || args.containsKey("expiresAt"))) {
@@ -355,10 +376,7 @@ final class ToolCatalog {
                 }
                 return invoke(handler,name,args);
             } catch (Exception ex) {
-                Throwable cause = ex;
-                while (cause instanceof ExecutionException && cause.getCause() != null) cause = cause.getCause();
-                return result.isError(true).addTextContent(cause.getMessage() == null
-                        ? cause.getClass().getSimpleName() : cause.getMessage()).build();
+                return result.isError(true).addTextContent(errorText(ex)).build();
             }
         });
     }
@@ -366,13 +384,25 @@ final class ToolCatalog {
     private static CallToolResult invoke(Handler handler,String name,Map<String,Object> args) {
         var result=CallToolResult.builder();
         try {
-            Object value=handler.call(name,args);
+            Object value=handler.call(name, args.containsKey("path") && List.of("open_scene","open_material","open_terrain").contains(name)
+                    ? ProjectDocuments.resolve(name,args) : args);
             if(value instanceof ImageContent image) return result.addContent(image).build();
+            if (name.equals("open_scene") && args.containsKey("path"))
+                result.structuredContent(Map.of("path", java.nio.file.Path.of((String)args.get("path")).toRealPath().toString(),
+                        "sdkPid", ProcessHandle.current().pid()));
             return result.addTextContent(McpJsonDefaults.getMapper().writeValueAsString(value)).build();
         } catch(Exception failure) {
-            Throwable cause=failure;
-            while(cause instanceof ExecutionException && cause.getCause()!=null) cause=cause.getCause();
-            return result.isError(true).addTextContent(java.util.Objects.toString(cause.getMessage(),cause.getClass().getSimpleName())).build();
+            return result.isError(true).addTextContent(errorText(failure)).build();
         }
+    }
+
+    /** NIO file exceptions carry only the path as their message, which reads as a bare path to clients. */
+    static String errorText(Throwable failure) {
+        Throwable cause=failure;
+        while((cause instanceof ExecutionException || cause instanceof java.io.UncheckedIOException) && cause.getCause()!=null)
+            cause=cause.getCause();
+        if(cause instanceof java.nio.file.FileAlreadyExistsException e) return "Asset already exists: "+e.getFile();
+        if(cause instanceof java.nio.file.NoSuchFileException e) return "Asset not found: "+e.getFile();
+        return java.util.Objects.toString(cause.getMessage(),cause.getClass().getSimpleName());
     }
 }

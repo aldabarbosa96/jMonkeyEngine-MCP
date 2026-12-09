@@ -17,33 +17,35 @@ import org.apache.catalina.valves.ValveBase;
 
 final class LocalServer implements AutoCloseable {
     static final int PORT = Integer.getInteger("jme.mcp.port",8765);
-    private static final String HOST = "127.0.0.1:" + PORT;
+    private final java.util.Set<byte[]> credentials = new java.util.concurrent.CopyOnWriteArraySet<>();
     private final Tomcat http = new Tomcat();
     private final McpStatelessSyncServer mcp;
 
     LocalServer(String token, File directory, ToolCatalog.Handler handler) throws Exception {
-        if (!token.matches("[A-Za-z0-9_+/=-]{32,256}")) {
+        if (token != null && !token.matches("[A-Za-z0-9_+/=-]{32,256}")) {
             throw new IllegalArgumentException("JME_MCP_TOKEN must contain 32–256 base64 or base64url characters");
         }
         // NetBeans owns the JVM-wide URL handler factory. This context serves no WARs.
         org.apache.catalina.webresources.TomcatURLStreamHandlerFactory.disable();
         http.setBaseDir(directory.getAbsolutePath());
-        http.setPort(PORT);
+        http.setPort(token == null ? 0 : PORT);
         var connector = http.getConnector();
         connector.setProperty("address", "127.0.0.1");
         connector.setThrowOnFailure(true);
         var context = http.addContext("", directory.getAbsolutePath());
         context.setParentClassLoader(getClass().getClassLoader());
-        byte[] expected = ("Bearer " + token).getBytes(StandardCharsets.US_ASCII);
+        if (token != null) authorize(token);
         context.getPipeline().addValve(new ValveBase(true) {
             @Override public void invoke(Request req, Response res) throws IOException, ServletException {
                 String origin = req.getHeader("Origin");
-                if (!HOST.equals(req.getHeader("Host")) || (origin != null && !("http://" + HOST).equals(origin))) {
+                String host = "127.0.0.1:" + port();
+                if (!host.equals(req.getHeader("Host")) || (origin != null && !("http://" + host).equals(origin))) {
                     res.sendError(403);
                     return;
                 }
                 String auth = req.getHeader("Authorization");
-                if (auth == null || !MessageDigest.isEqual(expected, auth.getBytes(StandardCharsets.UTF_8))) {
+                byte[] supplied = auth == null ? new byte[0] : auth.getBytes(StandardCharsets.UTF_8);
+                if (credentials.stream().noneMatch(key -> MessageDigest.isEqual(key, supplied))) {
                     res.setHeader("WWW-Authenticate", "Bearer");
                     res.sendError(401);
                     return;
@@ -52,7 +54,8 @@ final class LocalServer implements AutoCloseable {
             }
         });
         var transport = HttpServletStatelessServerTransport.builder().messageEndpoint("/mcp")
-                .maxRequestSize(64 * 1024).build();
+                // store_material_texture accepts PNGs up to 12 MiB, i.e. 16 MiB of base64 plus the JSON-RPC envelope.
+                .maxRequestSize(17 * 1024 * 1024).build();
         var builder = McpServer.sync(transport).serverInfo("jme3-mcp", "0.3.0");
         new ToolCatalog().register(builder, handler);
         mcp = builder.build();
@@ -65,6 +68,14 @@ final class LocalServer implements AutoCloseable {
             close();
             throw ex;
         }
+    }
+
+    int port() { return http.getConnector().getLocalPort(); }
+
+    Runnable authorize(String token) {
+        byte[] key = ("Bearer " + token).getBytes(StandardCharsets.US_ASCII);
+        credentials.add(key);
+        return () -> credentials.remove(key);
     }
 
     @Override public void close() {

@@ -2,6 +2,26 @@
 
 Servidor MCP integrado en jMonkeyEngine SDK. Un cliente conectado puede editar la escena abierta en Scene Composer, consultar materiales y editar sus colores y parámetros escalares en Material Editor y abrir, inspeccionar, medir, esculpir y pintar terrenos en Terrain Editor. El MCP abre y crea archivos `.j3o` de proyecto. Una raíz `Node` admite edición de jerarquía. En un `.j3o` con raíz `Geometry` se pueden editar las propiedades de la geometría persistente. Cada edición de escena aparece en el historial compartido del editor.
 
+## Conectar el puente Java desde Codex o Claude Code
+
+Compila con un JDK 25. El lanzador anuncia el catálogo de los tres editores por stdio. Consultar las herramientas deja el SDK cerrado. La primera llamada arranca el SDK o se conecta a la ventana que ya usa el mismo perfil.
+
+```powershell
+.\gradlew.bat mcpLauncher
+$java = (Resolve-Path "$env:JAVA_HOME/bin/java.exe").Path
+$jar = (Resolve-Path 'build/launcher/jme-mcp.jar').Path
+codex mcp add jme -- $java -jar $jar
+claude mcp add --transport stdio --scope user jme -- $java -jar $jar
+```
+
+Usa el comando de tu cliente. Si ya hay una entrada HTTP llamada `jme`, sustitúyela en el ámbito en que la registraste. En Linux o macOS usa el ejecutable `bin/java`. Para una instalación independiente, extrae el ZIP, instala los NBM y registra `launcher/jme-mcp.jar` conservando su directorio hermano `lib/`. Configura `JME_SDK_EXECUTABLE` con el ejecutable del acceso directo y, si usas un perfil personalizado, `JME_SDK_USERDIR`. En este repo se usa el perfil de `gradlew run` por defecto. Un perfil nuevo puede mostrar el diálogo de bienvenida del SDK.
+
+Puedes pedir «Abre la escena `C:/MisProyectos/MiJuego/assets/Scenes/Nivel.j3o` y muéstrame sus objetos». Las herramientas `open_scene`, `open_material` y `open_terrain` aceptan `path` con la ruta absoluta al archivo y abren su proyecto. También admiten la clave relativa `asset` y el identificador `project` de un proyecto abierto. Cambiar de escena conserva la protección habitual ante cambios pendientes.
+
+Cada cliente obtiene una credencial temporal en memoria. NetBeans entrega la solicitud al SDK del perfil seleccionado. El puente confirma la identidad del proceso mediante un secreto de un solo uso en un archivo temporal privado y ejecuta las herramientas sobre HTTP local autenticado. Al desconectarse el cliente, el SDK revoca su credencial. Para el acceso HTTP directo opcional puedes seguir configurando `JME_MCP_TOKEN` como se describe a continuación.
+
+En Windows, `codex exec --ephemeral` puede cerrar el SDK que arrancó al terminar el comando. Guarda los cambios antes de finalizar esa ejecución. Una ventana abierta de forma independiente permanece disponible.
+
 ## Compilar y ejecutar
 
 Abre PowerShell en la raíz del repositorio y configura `JAVA_HOME` con un JDK 25 de 64 bits. Si has preparado una copia local de Temurin bajo `jdks/downloads`, puedes seleccionarla con el comando siguiente. La primera compilación descarga NetBeans 31 y las dependencias de Maven. La reconstrucción de las bibliotecas de escena requiere Git en el PATH. El wrapper incluye Gradle y el build usa el Ant integrado.
@@ -12,7 +32,7 @@ $env:JAVA_HOME = (Resolve-Path './jdks/downloads/jdk-25.0.5.1+2').Path  # o la r
 .\gradlew.bat buildSdk
 ```
 
-La compilación desde este árbol instala el módulo en el clúster de desarrollo de la suite. El servidor se activa cuando el proceso del SDK recibe `JME_MCP_TOKEN` al arrancar. Para generar una credencial temporal y abrir el editor desde la misma terminal:
+La compilación desde este árbol instala el módulo en el clúster de desarrollo de la suite. El endpoint HTTP de puerto fijo se activa cuando el proceso del SDK recibe `JME_MCP_TOKEN` al arrancar. Para generar una credencial temporal y abrir el editor desde la misma terminal:
 
 ```powershell
 $random = [byte[]]::new(32)
@@ -31,13 +51,13 @@ En el primer arranque, el SDK pide una carpeta donde almacenar proyectos. Elige 
 
 Para obtener un ZIP con los siete plugins y las guías, ejecuta `.\gradlew.bat mcpDistribution` desde la raíz y extrae el archivo de `build/distributions`. Los NBM del ZIP están en `plugins/`. Para actualizar desde r17 a r18, selecciona juntos `com-jme3-gde-core.nbm` y `com-jme3-gde-mcp.nbm` en el gestor de plugins y reinicia cuando lo solicite. La prueba de migración se describe en [Terrain Editor](TERRAIN_EDITOR.md). La [matriz de aceptación](ACCEPTANCE.md) incluye las pruebas de instalación, clientes, escala y actualización.
 
-Ejecuta `.\gradlew.bat mcpNbm` desde la raíz. En **Tools → Plugins → Downloaded → Add Plugins**, selecciona juntos `jme3-core-baselibs/build/com-jme3-gde-core-baselibs.nbm`, `jme3-core/build/com-jme3-gde-core.nbm`, `jme3-mcp/build/com-jme3-gde-mcp.nbm`, `jme3-materialeditor/build/com-jme3-gde-materials.nbm`, `jme3-terrain-editor/build/com-jme3-gde-terraineditor.nbm` y `jme3-scenecomposer/build/com-jme3-gde-scenecomposer.nbm`, y pulsa **Install**. Instala los módulos de la misma compilación para disponer de los controles del visor y del documento de material. Para generar mallas de navegación, instala también `jme3-navmesh-gen/build/com-jme3-gde-nmgen.nbm` de la misma compilación. Reinicia el SDK desde un entorno que contenga `JME_MCP_TOKEN`. La revisión probada usa módulos core y Scene Composer 3.10.0 y JDK 25.
+Ejecuta `.\gradlew.bat mcpNbm` desde la raíz. En **Tools → Plugins → Downloaded → Add Plugins**, selecciona juntos `jme3-core-baselibs/build/com-jme3-gde-core-baselibs.nbm`, `jme3-core/build/com-jme3-gde-core.nbm`, `jme3-mcp/build/com-jme3-gde-mcp.nbm`, `jme3-materialeditor/build/com-jme3-gde-materials.nbm`, `jme3-terrain-editor/build/com-jme3-gde-terraineditor.nbm` y `jme3-scenecomposer/build/com-jme3-gde-scenecomposer.nbm`, y pulsa **Install**. Instala los módulos de la misma compilación para disponer de los controles del visor y del documento de material. Para generar mallas de navegación, instala también `jme3-navmesh-gen/build/com-jme3-gde-nmgen.nbm` de la misma compilación. Reinicia el SDK para cargar los módulos actualizados. La revisión probada usa módulos core y Scene Composer 3.10.0 y JDK 25.
 
 ### Escenas con ruedas o BitmapText
 
 El SDK incorpora correcciones de persistencia en jme3-core 3.10.0-beta2 y Minie 9.0.3. Para cargar estas escenas desde un juego independiente utiliza los dos JAR generados en `build/mcp-runtime/jars/` en su classpath, sustituyendo las copias originales de esas versiones. Los emisores con formas basadas en malla también requieren el jme3-core corregido para recuperar sus vértices y normales al cargar la escena. Los clips, máscaras, pistas y referencias WAV/OGG se escriben como objetos nativos. Esta distribución conserva además el orden de mezcla de las capas al reabrir el modelo. Los archivos BitmapText antiguos que se guardaron sin fuente ni texto carecen de esos datos. Los parches reproducibles están en `jme3-mcp/runtime-patches/`.
 
-## Conectar Codex
+## HTTP directo con Codex
 
 El endpoint es `http://127.0.0.1:8765/mcp`. Ejecuta el registro una vez. Codex guarda el nombre de la variable en su configuración y lee su valor del entorno del cliente.
 
@@ -56,7 +76,7 @@ La configuración de MCP se comparte entre los clientes locales de Codex que usa
 
 Con una escena abierta, llama a `list_scene_processors` para descubrir las acciones del SDK instalado. Para preparar dos niveles de detalle envía a `process_scene` los argumentos `{"id":"<id de geometría>","operation":"lod","phase":"plan","options":{"values":[0.4,0.7]}}`. Revisa el resultado y repite la llamada con `"phase":"apply"` para incorporarlo al historial del documento. Los parámetros de atlas, terrenos, cielos y navegación están en el [inventario de Scene Composer](SCENE_COMPOSER.md#procesar-una-selección).
 
-## Conectar Claude Code
+## HTTP directo con Claude Code
 
 En el directorio desde el que vayas a abrir Claude Code, un archivo `.mcp.json` puede referenciar la misma variable de entorno que usa el SDK. Arranca ambos con `JME_MCP_TOKEN` definido. La credencial se expande en el proceso del cliente.
 
@@ -210,7 +230,7 @@ Los IDs se mantienen mientras el objeto vive en la sesión. Después de reabrir 
 
 El [inventario de Scene Composer](SCENE_COMPOSER.md) relaciona las acciones del SDK con las herramientas MCP. Incluye los dos modos de visor, la escena de aceptación y los resultados de compatibilidad. El parámetro `-Viewport panel` o `-Viewport canvas` selecciona el visor en el perfil temporal de la regresión.
 
-Para ejecutar la regresión gráfica en Windows, compila la suite con `buildSdk` y ejecuta `pwsh -File jme3-mcp/test/editor/run.ps1` desde una terminal con `JAVA_HOME` apuntando al JDK 25. La prueba abre el SDK con un perfil y credencial de prueba, comprueba creación, transformación, deshacer/rehacer, guardado y reapertura de una escena, y verifica el cambio de color del material en la vista previa y en disco. También abre un terreno con la acción nativa del SDK y compara su identidad y sus capas con los datos del proyecto de prueba. Cierra el SDK al terminar. El informe queda en `jme3-mcp/build/regression/<ejecución>/regression.log`.
+Para ejecutar la regresión gráfica en Windows, compila la suite con `buildSdk` y ejecuta `pwsh -File jme3-mcp/test/editor/run.ps1` desde una terminal con `JAVA_HOME` apuntando al JDK 25. La prueba abre el SDK con un perfil y credencial de prueba, comprueba creación, transformación, deshacer/rehacer, guardado y reapertura de una escena, y verifica el cambio de color del material en la vista previa y en disco. También abre un terreno con la acción nativa del SDK y compara su identidad y sus capas con los datos del proyecto de prueba. Cierra el SDK al terminar. El informe queda en `jme3-mcp/build/regression/<ejecución>/regression.log`. Se conservan las 10 últimas ejecuciones. Las que pasan se quedan sin la copia del SDK ni las cachés (ver `ACCEPTANCE.md`).
 
 En la suite compilada desde este árbol, `get_active_material` lee el texto visible del editor (`source: "editor"`), incluso con **save immediately** desactivado. Los valores se devuelven en la representación textual de jME o como `null` para parámetros sin valor. Con **save immediately** activado, editar, deshacer y rehacer escriben el archivo. Con la opción desactivada, guarda desde el editor para persistir el resultado. Un error de análisis del material se comunica como error de herramienta.
 

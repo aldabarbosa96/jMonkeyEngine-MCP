@@ -44,11 +44,55 @@ tasks.register('mcpNbm') {
     }
 }
 
+def launcherDir = layout.buildDirectory.dir('launcher')
+def launcherClasses = layout.buildDirectory.dir('mcp-launcher-classes')
+def catalogDir = layout.buildDirectory.dir('mcp-catalog')
+def launcherLibraries = configurations.mcpRuntime.filter { !it.name.startsWith('tomcat-') }
+
+tasks.register('compileMcpLauncher', JavaCompile) {
+    source fileTree('jme3-mcp/launcher') { include '*.java' }
+    classpath = launcherLibraries
+    destinationDirectory = launcherClasses
+    sourceCompatibility = '25'
+    targetCompatibility = '25'
+    options.release = 25
+}
+
+tasks.register('mcpCatalog', Exec) {
+    dependsOn 'buildSdk'
+    inputs.files(fileTree('jme3-mcp/src'))
+    outputs.file(catalogDir.map { it.file('tools.json') })
+    doFirst {
+        def dest = catalogDir.get().asFile
+        dest.mkdirs()
+        def cp = ['jme3-mcp/release/modules/ext/mcp/*', 'build/cluster/modules/*',
+                  'jme3-core-baselibs/release/modules/ext/*', 'netbeans/platform/lib/*',
+                  'netbeans/platform/modules/*', 'netbeans/ide/modules/*'].join(File.pathSeparator)
+        commandLine new File(System.getProperty('java.home'), 'bin/java'), '-cp', cp,
+                'com.jme3.gde.mcp.ToolCatalog', new File(dest, 'tools.json')
+    }
+}
+
+tasks.register('mcpLauncherLibraries', Sync) {
+    from launcherLibraries
+    into launcherDir.map { it.dir('lib') }
+}
+
+tasks.register('mcpLauncher', Jar) {
+    dependsOn 'compileMcpLauncher', 'mcpCatalog', 'mcpLauncherLibraries'
+    archiveFileName = 'jme-mcp.jar'
+    destinationDirectory = launcherDir
+    from launcherClasses
+    from catalogDir
+    manifest.attributes('Main-Class': 'com.jme3.launcher.Launcher',
+            'Class-Path': launcherLibraries.files.collect { 'lib/' + it.name }.sort().join(' '))
+}
+
 tasks.register('mcpDistribution', Zip) {
     group = 'distribution'
     description = 'Packages the seven SDK plugins and their installation and acceptance guides.'
-    dependsOn 'mcpNbm'
-    archiveFileName.set("jme3-mcp-${project.jmeVersion}-r18.zip")
+    dependsOn 'mcpNbm', 'mcpLauncher'
+    archiveFileName.set("jme3-mcp-${project.jmeVersion}-r20.zip")
     destinationDirectory.set(layout.buildDirectory.dir('distributions'))
     duplicatesStrategy = DuplicatesStrategy.FAIL
     preserveFileTimestamps = false
@@ -57,5 +101,6 @@ tasks.register('mcpDistribution', Zip) {
         from(fileTree("${module}/build") { include '*.nbm' }) { into 'plugins' }
     }
     from('jme3-mcp') { include 'README.md', 'SCENE_COMPOSER.md', 'MATERIAL_EDITOR.md', 'TERRAIN_EDITOR.md', 'ACCEPTANCE.md' }
+    from(launcherDir) { include 'jme-mcp.jar', 'lib/*'; into 'launcher' }
     from('license-jme.txt')
 }

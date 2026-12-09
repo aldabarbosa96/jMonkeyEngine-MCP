@@ -11,7 +11,7 @@ Esta matriz corresponde al SDK `01ad0393`, el módulo `com.jme3.gde.mcp/1` versi
 | `run.ps1 -Packaged -ProcessingOnly -WithoutNavigation` | Comprueba la disponibilidad de los 19 proveedores restantes con navmesh-gen desactivado. |
 | `run.ps1 -UpdateFrom <ruta-al-NBM-anterior>` | Plugin Manager instala el NBM anterior en un perfil limpio. El editor guarda una caja con el servidor antiguo. Tras actualizar y reiniciar, el cliente comprueba el nuevo contrato y la caja guardada. La prueba desactiva y desinstala el módulo, y comprueba el puerto y el archivo del plugin. |
 
-Ejecuta estos comandos desde `jme3-mcp/test/editor` con PowerShell 7 y `JAVA_HOME` apuntando al JDK. Las pruebas conservan cada perfil, escena, captura y `regression.log` en `jme3-mcp/build/regression/<perfil>`. El caso de migración usa el puerto 8765, fijo en el primer MVP. El resto obtiene un puerto libre del sistema. Los perfiles de prueba son independientes de los proyectos del usuario.
+Ejecuta estos comandos desde `jme3-mcp/test/editor` con PowerShell 7 y `JAVA_HOME` apuntando al JDK. Cada prueba deja su perfil, escenas, capturas y `regression.log` en `jme3-mcp/build/regression/<perfil>`. Si la prueba pasa, borra la copia empaquetada del SDK (`sdk-cluster`, `baseline`), los módulos de prueba compilados y `var/cache`. Si falla, el perfil queda entero. Al empezar, `run.ps1` conserva solo las 10 ejecuciones más recientes (`-KeepRuns <n>` cambia el número). `-KeepRun` deja entera también una ejecución que pasa. El caso de migración usa el puerto 8765, fijo en el primer MVP. El resto obtiene un puerto libre del sistema. Los perfiles de prueba son independientes de los proyectos del usuario.
 
 ## Fiabilidad y costes
 
