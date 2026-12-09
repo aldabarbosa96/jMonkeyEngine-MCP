@@ -42,6 +42,12 @@ jobs:
           .\mesa\systemwidedeploy.cmd 1
 
       - name: Verify the three packaged editors
+        env:
+          # The hosted VM has neither an audio endpoint nor a hardware GL context.
+          ALSOFT_DRIVERS: 'null'
+          GALLIUM_DRIVER: llvmpipe
+          SDL_OPENGL_LIBRARY: ${{ runner.temp }}\mesa\x64\opengl32.dll
+          JAVA_TOOL_OPTIONS: -Dorg.lwjgl.opengl.libname=${{ runner.temp }}\mesa\x64\opengl32.dll
         run: |
           $zip = @(Get-ChildItem build/distributions/*-windows-x64.zip)
           if ($zip.Count -ne 1) { throw 'Expected one Windows archive' }

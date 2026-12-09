@@ -97,6 +97,12 @@ try {
     if ($sample.samples.Count -ne 1 -or $sample.samples[0].height -ne 8) { throw 'Terrain lost its sculpted height after reopening' }
     $null = Invoke-EditorTool close_terrain
     Write-Output "PASS: package inventory, both registrations, $($tools.Count) tools, scene node, material parameter and terrain height persisted."
+} catch {
+    $log = Join-Path $env:JME_SDK_USERDIR 'var/log/messages.log'
+    if (Test-Path -LiteralPath $log) {
+        Get-Content -LiteralPath $log -Tail 180 | Select-String 'Exception|Error|WARNING|SEVERE|Renderer|OpenGL|OpenAL' | Out-Host
+    }
+    throw
 } finally {
     if ($bridge) { $bridge.StandardInput.Close(); if (!$bridge.WaitForExit(5000)) { $bridge.Kill() } }
     # Close only processes attached to this unique test profile.
