@@ -1,0 +1,83 @@
+name: Windows MCP release
+
+on:
+  push:
+    tags: ['mcp-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Build the standalone ZIP
+        run: .\gradlew.bat mcpWindowsRelease --no-daemon
+
+      - name: Install MCP clients
+        run: npm install --global @openai/codex@0.175.0 @anthropic-ai/claude-code@2.1.335
+
+      - name: Provide desktop OpenGL on the Windows runner
+        working-directory: ${{ runner.temp }}
+        run: |
+          Invoke-WebRequest 'https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z' -OutFile mesa.7z
+          if ((Get-FileHash mesa.7z).Hash -ne '64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1') { throw 'Mesa checksum mismatch' }
+          7z x mesa.7z -omesa -y | Out-Null
+          if ($LASTEXITCODE) { throw 'Mesa extraction failed' }
+          .\mesa\systemwidedeploy.cmd 1
+
+      - name: Verify the three packaged editors
+        run: |
+          $zip = @(Get-ChildItem build/distributions/*-windows-x64.zip)
+          if ($zip.Count -ne 1) { throw 'Expected one Windows archive' }
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            if ($zip[0].Name -notmatch '-(r\d+)-windows-x64\.zip$' -or $env:GITHUB_REF_NAME -cne "mcp-$($Matches[1])") { throw 'Tag and packaged MCP revision differ' }
+          }
+          ./jme3-mcp/test/editor/windows-release.ps1 -Archive $zip[0].FullName
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: verified-windows
+          path: |
+            build/distributions/*-windows-x64.zip
+            build/distributions/*-windows-x64.zip.sha256
+            build/distributions/*-windows-x64-notes.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: verified-windows
+
+      - name: Publish the tested archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check *-windows-x64.zip.sha256
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "jMonkeyEngine MCP ${GITHUB_REF_NAME#mcp-} for Windows x64" \
+            --notes-file *-windows-x64-notes.md *-windows-x64.zip *-windows-x64.zip.sha256

@@ -4,13 +4,13 @@ Servidor MCP integrado en jMonkeyEngine SDK. Un cliente conectado puede editar l
 
 ## Instalar en Windows desde una release
 
-Descarga el archivo que termina en `-windows-x64.zip` y extrae todo su contenido en una carpeta permanente. Incluye la aplicación SDK, Java 25, los tres editores y el MCP instalado. Ejecuta `.\Connect-MCP.cmd codex` o `.\Connect-MCP.cmd claude` desde esa carpeta y abre un chat nuevo. El ZIP pequeño de plugins sirve para instalaciones existentes de un SDK compatible. [Guía de Windows](https://github.com/aldabarbosa96/jMonkeyEngine-MCP/blob/main/jme3-mcp/windows/README.md)
+Descarga el archivo que termina en `-windows-x64.zip` y extrae todo su contenido en una carpeta permanente. Incluye la aplicación SDK, Java 25, los tres editores y el MCP instalado. Ejecuta `.\Connect-MCP.cmd codex` o `.\Connect-MCP.cmd claude` desde esa carpeta y abre un chat nuevo. Para integrar los plugins en un SDK compatible puedes compilar el ZIP de complementos desde el código fuente. [Guía de Windows](https://github.com/aldabarbosa96/jMonkeyEngine-MCP/blob/main/jme3-mcp/windows/README.md)
 
 ### Preparar una release de Windows
 
-Con `JAVA_HOME` apuntando a un JDK 25 de Windows x64, ejecuta `.\gradlew.bat mcpWindowsRelease`. El paquete se construye con el ensamblado de distribución del SDK. En `build/distributions` se generan el ZIP, su `.sha256` y el texto `-notes.md` para la release de GitHub. Usa una etiqueta con el prefijo `mcp-` para esta distribución independiente. El ZIP de complementos para instalaciones existentes se genera con `mcpDistribution`.
+Con `JAVA_HOME` apuntando a un JDK 25 de Windows x64, ejecuta `.\gradlew.bat mcpWindowsRelease`. El paquete se construye con el ensamblado de distribución del SDK. En `build/distributions` se generan el ZIP, su `.sha256` y el texto `-notes.md` para la release de GitHub. Al subir una etiqueta `mcp-rN` que coincida con la revisión del paquete, GitHub Actions compila y prueba el ZIP en Windows antes de publicarlo. Puedes ejecutar el workflow **Windows MCP release** manualmente para validar una revisión sin publicarla. El ZIP de complementos para instalaciones existentes se genera con `mcpDistribution`.
 
-Para comprobar el ZIP en Windows con ambos clientes CLI instalados, ejecuta `pwsh -File jme3-mcp/test/editor/windows-release.ps1 -Archive <ruta-al-zip>`. La prueba extrae el paquete fuera del repositorio, registra los clientes con configuraciones temporales y abre una escena generada en un proyecto temporal mediante el Java y el editor incluidos.
+Para comprobar el ZIP en Windows con ambos clientes CLI instalados, ejecuta `pwsh -File jme3-mcp/test/editor/windows-release.ps1 -Archive <ruta-al-zip>`. La prueba extrae el paquete fuera del repositorio, registra los clientes con configuraciones temporales y comprueba que un nodo de escena, un parámetro de material y una altura de terreno se conservan al guardar, cerrar y reabrir sus documentos con el SDK incluido.
 
 ## Conectar el puente Java desde el código fuente
 

@@ -57,14 +57,46 @@ try {
     'assets.folder.name=assets' | Set-Content "$project/assets.jmp"
     $material = "$assets/Probe.j3m"
     "Material Probe : Common/MatDefs/Misc/Unshaded.j3md {`n MaterialParameters {`n }`n}" | Set-Content $material
-    $null = Invoke-Rpc 3 'tools/call' @{name='open_material';arguments=@{path=$material}}
-    $null = Invoke-Rpc 4 'tools/call' @{name='create_scene';arguments=@{project=$assets.FullName.Replace('\','/');asset='Probe.j3o'}}
-    $null = Invoke-Rpc 5 'tools/call' @{name='close_scene';arguments=@{}}
+    $script:requestId = 2
+    function Invoke-EditorTool([string]$name, [hashtable]$arguments = @{}) {
+        $script:requestId++
+        try {
+            $result = Invoke-Rpc $script:requestId 'tools/call' @{name=$name;arguments=$arguments}
+            if ($null -ne $result.structuredContent) { return $result.structuredContent }
+            return ($result.content[0].text | ConvertFrom-Json)
+        } catch { throw "$name failed: $_" }
+    }
+    $assetRoot = $assets.FullName.Replace('\','/')
+    $null = Invoke-EditorTool open_material @{path=$material}
+    $null = Invoke-EditorTool set_material_scalar @{parameter='PointSize';value=7}
+    $null = Invoke-EditorTool save_material
+    $null = Invoke-EditorTool close_material
+    $null = Invoke-EditorTool open_material @{path=$material}
+    $source = Invoke-EditorTool get_material_source
+    if ($source.text -notmatch '(?m)^\s*PointSize\s*:\s*7(?:\.0+)?\s*$') { throw 'Material lost PointSize after reopening' }
+    $null = Invoke-EditorTool close_material
+
+    $null = Invoke-EditorTool create_scene @{project=$assetRoot;asset='Probe.j3o'}
+    $null = Invoke-EditorTool create_node @{name='SavedMarker'}
+    $null = Invoke-EditorTool save_scene
+    $null = Invoke-EditorTool close_scene
     $scene = (Resolve-Path "$assets/Probe.j3o").Path
-    $opened = Invoke-Rpc 6 'tools/call' @{name='open_scene';arguments=@{path=$scene}}
-    if ($opened.structuredContent.path -ne $scene) { throw 'Unexpected scene' }
-    $null = Invoke-Rpc 7 'tools/call' @{name='get_scene_tree';arguments=@{limit=2}}
-    Write-Output "PASS: package inventory, both registrations, $($tools.Count) tools, synthetic scene created and reopened."
+    $opened = Invoke-EditorTool open_scene @{path=$scene}
+    if ($opened.path -ne $scene) { throw 'Unexpected scene' }
+    $tree = Invoke-EditorTool get_scene_tree @{limit=16}
+    if ('SavedMarker' -notin $tree.items.name) { throw 'Scene lost its node after reopening' }
+    $null = Invoke-EditorTool close_scene
+
+    $null = Invoke-EditorTool create_terrain @{project=$assetRoot;asset='Plateau.j3o';mode='flat';size=33;patchSize=17;alphaSize=32}
+    $points = @(,@(8,8))
+    $null = Invoke-EditorTool sculpt_terrain @{brush='level';height=8;precise=$true;radius=4;strength=1;points=$points}
+    $null = Invoke-EditorTool save_terrain
+    $null = Invoke-EditorTool close_terrain
+    $null = Invoke-EditorTool open_terrain @{path=(Resolve-Path "$assets/Plateau.j3o").Path}
+    $sample = Invoke-EditorTool sample_terrain_heights @{points=$points}
+    if ($sample.samples.Count -ne 1 -or $sample.samples[0].height -ne 8) { throw 'Terrain lost its sculpted height after reopening' }
+    $null = Invoke-EditorTool close_terrain
+    Write-Output "PASS: package inventory, both registrations, $($tools.Count) tools, scene node, material parameter and terrain height persisted."
 } finally {
     if ($bridge) { $bridge.StandardInput.Close(); if (!$bridge.WaitForExit(5000)) { $bridge.Kill() } }
     # Close only processes attached to this unique test profile.
