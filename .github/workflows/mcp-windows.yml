@@ -39,15 +39,20 @@ jobs:
           if ((Get-FileHash mesa.7z).Hash -ne '64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1') { throw 'Mesa checksum mismatch' }
           7z x mesa.7z -omesa -y | Out-Null
           if ($LASTEXITCODE) { throw 'Mesa extraction failed' }
-          .\mesa\systemwidedeploy.cmd 1
+          $driverDir = (Resolve-Path .\mesa\x64).Path
+          $driver = (Get-Item "$driverDir\opengl32.dll").FullName
+          # The Windows loader also needs to locate libgallium_wgl.dll.
+          $env:PATH = "$driverDir;$env:PATH"
+          [Runtime.InteropServices.NativeLibrary]::Free([Runtime.InteropServices.NativeLibrary]::Load($driver))
+          $driverDir >> $env:GITHUB_PATH
+          "SDL_OPENGL_LIBRARY=$driver" >> $env:GITHUB_ENV
+          "JAVA_TOOL_OPTIONS=-Dorg.lwjgl.opengl.libname=$driver" >> $env:GITHUB_ENV
 
       - name: Verify the three packaged editors
         env:
           # The hosted VM has neither an audio endpoint nor a hardware GL context.
           ALSOFT_DRIVERS: 'null'
           GALLIUM_DRIVER: llvmpipe
-          SDL_OPENGL_LIBRARY: ${{ runner.temp }}\mesa\x64\opengl32.dll
-          JAVA_TOOL_OPTIONS: -Dorg.lwjgl.opengl.libname=${{ runner.temp }}\mesa\x64\opengl32.dll
         run: |
           $zip = @(Get-ChildItem build/distributions/*-windows-x64.zip)
           if ($zip.Count -ne 1) { throw 'Expected one Windows archive' }
