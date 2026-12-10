@@ -1,6 +1,14 @@
-# Aceptación de Scene Composer
+# Aceptación del MCP de jMonkeyEngine
 
-Esta matriz corresponde al SDK `01ad0393`, el módulo `com.jme3.gde.mcp/1` versión `3.10.0.8` y el servidor MCP `r20` (la revisión `OpenIDE-Module-Implementation-Version` del manifest, que también identifican el lanzador y el ZIP de distribución). La plataforma de aceptación es Windows 11 amd64, OpenJDK 25.0.5.1 y NVIDIA GeForce RTX 4070 SUPER con el controlador 616.64. AWT Panel usa OpenGL 3.2 y LWJGL Canvas usa OpenGL 4.6. Linux, macOS y otras GPU quedan sin certificar.
+## ZIP de Windows r20
+
+El lanzador incluido en el ZIP anunció **119 herramientas** al consultar `tools/list` con el SDK cerrado. La prueba registró el MCP en Codex y Claude Code y después envió las operaciones de edición directamente al lanzador por stdio. En un proyecto sintético, guardó, cerró y reabrió tres documentos. Comprobó que la escena conservaba el nodo creado, el material conservaba el valor de `PointSize` y el terreno conservaba la altura esculpida en el punto muestreado. [Prueba del paquete](test/editor/windows-release.ps1) · [Resultado en GitHub Actions](https://github.com/aldabarbosa96/jMonkeyEngine-MCP/actions/runs/48304695468)
+
+## Matriz histórica de Scene Composer
+
+Los resultados de esta sección se registraron para el módulo `3.10.0.8` sobre el SDK `01ad0393`. **76** es el número de herramientas que respondieron en la suite completa con AWT Panel de aquella revisión. **73** es el número que respondió en la suite específica de Scene Composer con LWJGL Canvas. [Matriz de la revisión original](https://github.com/aldabarbosa96/jMonkeyEngine-MCP/blob/b996d0f4/jme3-mcp/ACCEPTANCE.md)
+
+La plataforma de aceptación es Windows 11 amd64, OpenJDK 25.0.5.1 y NVIDIA GeForce RTX 4070 SUPER con el controlador 616.64. AWT Panel usa OpenGL 3.2 y LWJGL Canvas usa OpenGL 4.6. Linux, macOS y otras GPU quedan sin certificar.
 
 | Prueba reproducible | Criterio |
 | --- | --- |
@@ -13,7 +21,7 @@ Esta matriz corresponde al SDK `01ad0393`, el módulo `com.jme3.gde.mcp/1` versi
 
 Ejecuta estos comandos desde `jme3-mcp/test/editor` con PowerShell 7 y `JAVA_HOME` apuntando al JDK. Cada prueba deja su perfil, escenas, capturas y `regression.log` en `jme3-mcp/build/regression/<perfil>`. Si la prueba pasa, borra la copia empaquetada del SDK (`sdk-cluster`, `baseline`), los módulos de prueba compilados y `var/cache`. Si falla, el perfil queda entero. Al empezar, `run.ps1` conserva solo las 10 ejecuciones más recientes (`-KeepRuns <n>` cambia el número). `-KeepRun` deja entera también una ejecución que pasa. El caso de migración usa el puerto 8765, fijo en el primer MVP. El resto obtiene un puerto libre del sistema. Los perfiles de prueba son independientes de los proyectos del usuario.
 
-## Fiabilidad y costes
+### Fiabilidad y costes
 
 `ReliabilityProbe` usa dos clientes HTTP independientes. Comprueba que dos peticiones con la misma clave producen un único cambio, que reutilizarla con argumentos distintos falla y que cerrar y reabrir el documento invalida sus IDs. Comprueba la cancelación de la publicación de una sonda durante el cambio de documento y que el visor sigue produciendo imágenes. `ProcessingProbe` verifica la reversión de archivos a mitad de una escritura. Las pruebas de construcción y de la estación de señales combinan acciones del SDK original, llamadas MCP, historial, archivos reabiertos y comparación del visor en PNG.
 
@@ -21,9 +29,9 @@ El ensayo de escala usa 8 y 1.024 geometrías que comparten una malla y un mater
 
 Los presupuestos de regresión por operación son 15 s para abrir, 10 s para leer todas las páginas, 5 s para editar, 10 s para captura o guardado y 3 s para despachar al render. El registro incluye cada valor medido y detiene la prueba si se supera un presupuesto. El presupuesto del heap utilizado en el punto de muestreo es de 2 GiB para esta plataforma y estas escenas.
 
-## Resultados de la entrega
+### Resultados de la entrega
 
-La suite completa pasó las 76 herramientas publicadas en AWT Panel. La suite específica de Scene Composer pasó sus 73 herramientas en LWJGL Canvas. Cada nombre del catálogo recibió al menos una respuesta correcta en el perfil correspondiente. Pasó también el perfil de procesamiento con el módulo de navegación desactivado.
+También pasó la prueba de procesamiento con el módulo de navegación desactivado.
 
 | Visor | Geometrías | Abrir (ms) | Páginas (ms) | Editar (ms) | Captura (ms) | Guardar (ms) | Render (ms) | Heap (MiB) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
